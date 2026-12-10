@@ -1,0 +1,31 @@
+/** Browser side of the AI call: POST the client's lines to /api/analyze and check the reply. */
+
+import { AnalyzeResponseSchema, toPoints } from './aiContract';
+import type { Point } from './types';
+
+export type AiFetchResult = { ok: true; points: Point[] } | { ok: false; error: string };
+
+export async function fetchAiPoints(clientText: string, signal?: AbortSignal): Promise<AiFetchResult> {
+  let res: Response;
+  try {
+    res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: clientText }),
+      signal: signal ?? AbortSignal.timeout(75_000),
+    });
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') throw e;
+    return { ok: false, error: 'could not reach the AI service' };
+  }
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return { ok: false, error: res.status === 404 ? 'the AI service is not available here' : `the server replied with HTTP ${res.status}` };
+  }
+  const parsed = AnalyzeResponseSchema.safeParse(body);
+  if (!parsed.success) return { ok: false, error: 'the AI service sent an unexpected reply' };
+  if ('error' in parsed.data) return { ok: false, error: parsed.data.error.replace(/^AI review failed:\s*/i, '').replace(/\.$/, '') };
+  return { ok: true, points: toPoints(parsed.data.points) };
+}
