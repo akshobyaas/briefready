@@ -50,6 +50,22 @@ describe('decisions and readiness', () => {
     expect(qs.map((q) => q.decision)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('asks about Unclear blockers before Missing blockers, then non-blockers', () => {
+    const points = [
+      pt({ id: 'u5', label: 'Unclear', quote: 'affordable', decision: 5, question: 'Budget range?' }),
+      pt({ id: 'u7', label: 'Unclear', quote: 'modern', decision: 7, question: 'Sites you like?' }),
+    ];
+    const qs = buildQuestions(points, computeDecisions(points, 'affordable and modern'), 10);
+    expect(qs[0].text).toBe('Budget range?');
+    expect(qs.slice(1, 5).map((q) => [q.kind, q.decision])).toEqual([
+      ['missing', 1],
+      ['missing', 2],
+      ['missing', 3],
+      ['missing', 4],
+    ]);
+    expect(qs[5].text).toBe('Sites you like?');
+  });
+
   it('shows "X of 12 settled" and readiness', () => {
     const a = analyzeRulesOnly('Need a website for my business ASAP. Should look modern.');
     expect(a.settledCount).toBe(1);

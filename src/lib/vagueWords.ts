@@ -37,7 +37,8 @@ export const VAGUE_GROUPS: VagueGroup[] = [
     phrases: ['like amazon', 'like flipkart', 'like swiggy', 'like zomato', 'similar to', 'same as'],
     reason: 'Big apps have hundreds of features. Ask which parts they actually need.',
     statement: 'Compared to another app or site',
-    decision: 3,
+    // "like Amazon" leaves what is being built, and why, unclear (checklist item 1)
+    decision: 1,
   },
   {
     key: 'money',

@@ -31,6 +31,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
+  /** True once the user has changed anything in the brief (re-reviewing would lose it). */
+  const [briefEdited, setBriefEdited] = useState(false);
   const [screen, setScreen] = useState<Screen>('paste');
   const [activeIds, setActiveIds] = useState<string[]>([]);
 
@@ -54,6 +56,13 @@ export default function App() {
       setError(`${client ?? 'The client'} has no messages in this chat. Pick who the client is.`);
       return;
     }
+    if (
+      result &&
+      briefEdited &&
+      !window.confirm('Review this request again? The brief will be rebuilt from the new review, and your edits to the brief will be lost.')
+    ) {
+      return;
+    }
     setError(null);
     const analysis = analyzeRulesOnly(evidence);
     const notices: string[] = [];
@@ -62,13 +71,15 @@ export default function App() {
       notices.push('Some text looked like instructions to this tool, not part of the request. It was ignored.');
     setResult({ analysis, notices, clientName: thread ? client : null, input: text });
     setBrief(buildBrief(analysis));
+    setBriefEdited(false);
     setActiveIds([]);
     go('review');
   };
 
   const staleNote = stale ? (
     <p className="notice notice-warn">
-      The request was edited. Press <strong>Review request</strong> to update the review and brief.
+      The request was edited. Press <strong>Review request</strong> to update the review and brief
+      {briefEdited ? ' (you will be asked first, because your brief edits will be replaced)' : ''}.
     </p>
   ) : null;
 
@@ -141,7 +152,10 @@ export default function App() {
               {staleNote}
               <BriefScreen
                 brief={brief}
-                onChange={setBrief}
+                onChange={(b) => {
+                  setBrief(b);
+                  setBriefEdited(true);
+                }}
                 analysis={result.analysis}
                 clientName={result.clientName}
                 activeIds={activeIds}

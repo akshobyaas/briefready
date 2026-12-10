@@ -55,8 +55,10 @@ export function buildQuestions(points: Point[], decisions: DecisionState[], limi
     add({ id: `q-m${d.item.id}`, text: d.item.question, decision: d.item.id, blocker: d.item.blocker, kind: 'missing' });
   }
   const order = (q: Question) => (typeof q.decision === 'number' ? q.decision : 13);
-  // one question per decision at most, unless it is about something specific (an Unclear point)
-  qs.sort((a, b) => Number(b.blocker) - Number(a.blocker) || order(a) - order(b) || (a.kind === b.kind ? 0 : a.kind === 'unclear' ? -1 : 1));
+  // blockers first; within each, Unclear (the client said something vague) before Missing; then checklist order
+  const kindRank = (q: Question) => (q.kind === 'unclear' ? 0 : 1);
+  qs.sort((a, b) => Number(b.blocker) - Number(a.blocker) || kindRank(a) - kindRank(b) || order(a) - order(b));
+  // at most two questions per decision
   const perDecision = new Map<string, number>();
   const picked: Question[] = [];
   for (const q of qs) {

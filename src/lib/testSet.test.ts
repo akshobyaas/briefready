@@ -58,6 +58,17 @@ describe('test set, rules-only', () => {
     for (const v of [/simple/i, /like Amazon/i, /affordable/i, /next week/i]) expectHas(a, 'Unclear', v);
     expect(a.points.filter((p) => p.label === 'Confirmed' && p.decision === 3)).toHaveLength(0);
     expect(a.points.some((p) => p.label === 'Confirmed' && /login|cart|payment/i.test(p.statement))).toBe(false);
+    // "like Amazon" makes what is being built unclear, even though "website for my clothing business" is confirmed
+    expectHas(a, 'Unclear', /like Amazon/i, 1);
+    expect(status(a, 1)).toBe('unclear');
+    // Unclear blockers (1, 4, 5) are asked before Missing blockers (2, 3)
+    expect(a.questions.map((q) => [q.kind, q.decision])).toEqual([
+      ['unclear', 1],
+      ['unclear', 4],
+      ['unclear', 5],
+      ['missing', 2],
+      ['missing', 3],
+    ]);
   });
 
   it('3. Detailed: everything confirmed, ready to quote, at most 3 questions', () => {
