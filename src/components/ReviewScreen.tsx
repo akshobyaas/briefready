@@ -1,13 +1,14 @@
-import { useState } from 'react';
 import { getItem } from '../lib/checklist';
 import type { Analysis, DecisionStatus, Label, Point } from '../lib/types';
-import HighlightedText from './HighlightedText';
+import OriginalPanel from './OriginalPanel';
 
 interface Props {
   analysis: Analysis;
   notices: string[];
   clientName: string | null;
-  onBack: () => void;
+  activeIds: string[];
+  onActivate: (ids: string[]) => void;
+  onOpenBrief: () => void;
 }
 
 const SECTIONS: { label: Label; title: string; empty: string; help: string }[] = [
@@ -27,36 +28,32 @@ function decisionName(p: Point): string {
   return typeof p.decision === 'number' ? getItem(p.decision).short : 'Other';
 }
 
-export default function ReviewScreen({ analysis, notices, clientName, onBack }: Props) {
-  const [activeId, setActiveId] = useState<string | null>(null);
+export default function ReviewScreen({ analysis, notices, clientName, activeIds, onActivate, onOpenBrief }: Props) {
   const openBlockers = analysis.decisions.filter((d) => d.item.blocker && d.status !== 'settled');
 
-  const pointCard = (p: Point) => (
-    <li key={p.id}>
-      <button
-        type="button"
-        className={`point point-${p.label.toLowerCase()}${activeId === p.id ? ' point-active' : ''}`}
-        aria-pressed={activeId === p.id}
-        onClick={() => setActiveId(activeId === p.id ? null : p.id)}
-      >
-        <span className="point-top">
-          <span className="point-statement">{p.statement}</span>
-          <span className="tag">{decisionName(p)}</span>
-        </span>
-        <q className="point-quote">{p.quote}</q>
-        {p.label === 'Unclear' && p.reason && <span className="point-reason">{p.reason}</span>}
-      </button>
-    </li>
-  );
+  const pointCard = (p: Point) => {
+    const active = activeIds.length === 1 && activeIds[0] === p.id;
+    return (
+      <li key={p.id}>
+        <button
+          type="button"
+          className={`point point-${p.label.toLowerCase()}${active ? ' point-active' : ''}`}
+          aria-pressed={active}
+          onClick={() => onActivate(active ? [] : [p.id])}
+        >
+          <span className="point-top">
+            <span className="point-statement">{p.statement}</span>
+            <span className="tag">{decisionName(p)}</span>
+          </span>
+          <q className="point-quote">{p.quote}</q>
+          {p.label === 'Unclear' && p.reason && <span className="point-reason">{p.reason}</span>}
+        </button>
+      </li>
+    );
+  };
 
   return (
     <section className="screen review-screen" aria-labelledby="review-title">
-      <div className="review-head">
-        <button type="button" className="btn btn-ghost btn-small" onClick={onBack}>
-          ← Edit request
-        </button>
-      </div>
-
       <div className={`readiness ${analysis.ready ? 'ready' : 'not-ready'}`} role="status">
         <h1 id="review-title" className="readiness-title">
           {analysis.ready ? 'Ready to quote' : 'Not ready to quote'}
@@ -115,17 +112,13 @@ export default function ReviewScreen({ analysis, notices, clientName, onBack }: 
         </div>
 
         <aside className="review-side">
-          <section className="card original" aria-labelledby="h-original">
-            <h2 id="h-original" className="card-title">
-              Original request
-            </h2>
-            {clientName && <p className="hint">Only {clientName}'s messages, timestamps removed.</p>}
-            <HighlightedText text={analysis.clientText} points={analysis.points} activeId={activeId} />
-            <p className="hint legend">
-              <span className="hl hl-confirmed">confirmed</span> <span className="hl hl-unclear">unclear</span>{' '}
-              <span className="hl hl-excluded">excluded</span> · Tap a point to find its quote.
-            </p>
-          </section>
+          <OriginalPanel
+            text={analysis.clientText}
+            points={analysis.points}
+            activeIds={activeIds}
+            clientName={clientName}
+            hint="Tap a point to find its quote."
+          />
 
           <section className="card" aria-labelledby="h-questions">
             <h2 id="h-questions" className="card-title">
@@ -162,6 +155,12 @@ export default function ReviewScreen({ analysis, notices, clientName, onBack }: 
             </ul>
           </section>
         </aside>
+      </div>
+
+      <div className="action-bar review-bar">
+        <button type="button" className="btn btn-primary btn-wide" onClick={onOpenBrief}>
+          Open brief →
+        </button>
       </div>
     </section>
   );

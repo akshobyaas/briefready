@@ -1,20 +1,47 @@
 import { useMemo, useState } from 'react';
+import BriefScreen from './components/BriefScreen';
 import PasteScreen from './components/PasteScreen';
 import ReviewScreen from './components/ReviewScreen';
 import { analyzeRulesOnly } from './lib/analyze';
+import { buildBrief, type Brief } from './lib/brief';
 import { checkInput } from './lib/inputCheck';
 import { clientLines, guessClient, looksLikeThread, parseThread } from './lib/threadCleanup';
 import type { Analysis } from './lib/types';
+
+type Screen = 'paste' | 'review' | 'brief';
+
+interface Result {
+  analysis: Analysis;
+  notices: string[];
+  clientName: string | null;
+  /** The pasted text this result was made from (to spot later edits). */
+  input: string;
+}
+
+const STEPS: { id: Screen; label: string }[] = [
+  { id: 'paste', label: '1 Paste' },
+  { id: 'review', label: '2 Review' },
+  { id: 'brief', label: '3 Brief' },
+];
 
 export default function App() {
   const [text, setText] = useState('');
   const [privateMode, setPrivateMode] = useState(false);
   const [chosenClient, setChosenClient] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ analysis: Analysis; notices: string[]; clientName: string | null } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [brief, setBrief] = useState<Brief | null>(null);
+  const [screen, setScreen] = useState<Screen>('paste');
+  const [activeIds, setActiveIds] = useState<string[]>([]);
 
   const thread = useMemo(() => (looksLikeThread(text) ? parseThread(text) : null), [text]);
   const client = thread ? (chosenClient && thread.speakers.includes(chosenClient) ? chosenClient : guessClient(thread)) : null;
+  const stale = result !== null && result.input !== text;
+
+  const go = (s: Screen) => {
+    setScreen(s);
+    window.scrollTo({ top: 0 });
+  };
 
   const review = () => {
     const problem = checkInput(text);
@@ -33,9 +60,17 @@ export default function App() {
     if (!privateMode) notices.push('AI review is not connected yet, so these results come from the built-in rules only.');
     if (analysis.ignored.length)
       notices.push('Some text looked like instructions to this tool, not part of the request. It was ignored.');
-    setResult({ analysis, notices, clientName: thread ? client : null });
-    window.scrollTo({ top: 0 });
+    setResult({ analysis, notices, clientName: thread ? client : null, input: text });
+    setBrief(buildBrief(analysis));
+    setActiveIds([]);
+    go('review');
   };
+
+  const staleNote = stale ? (
+    <p className="notice notice-warn">
+      The request was edited. Press <strong>Review request</strong> to update the review and brief.
+    </p>
+  ) : null;
 
   return (
     <div className="app">
@@ -45,7 +80,7 @@ export default function App() {
           href="/"
           onClick={(e) => {
             e.preventDefault();
-            setResult(null);
+            go('paste');
           }}
         >
           <span className="brand-mark" aria-hidden="true">
@@ -55,10 +90,25 @@ export default function App() {
         </a>
         {privateMode && <span className="badge">Private mode</span>}
       </header>
-      <main className="app-main">
-        {result ? (
-          <ReviewScreen analysis={result.analysis} notices={result.notices} clientName={result.clientName} onBack={() => setResult(null)} />
-        ) : (
+
+      {result && (
+        <nav className="steps" aria-label="Steps">
+          {STEPS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`step${screen === s.id ? ' step-on' : ''}`}
+              aria-current={screen === s.id ? 'step' : undefined}
+              onClick={() => go(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <main className={`app-main workspace show-${screen}${result ? ' has-result' : ''}`}>
+        <div className="col col-paste">
           <PasteScreen
             text={text}
             onTextChange={(t) => {
@@ -73,6 +123,32 @@ export default function App() {
             error={error}
             onReview={review}
           />
+        </div>
+        {result && brief && (
+          <>
+            <div className="col col-review">
+              {staleNote}
+              <ReviewScreen
+                analysis={result.analysis}
+                notices={result.notices}
+                clientName={result.clientName}
+                activeIds={activeIds}
+                onActivate={setActiveIds}
+                onOpenBrief={() => go('brief')}
+              />
+            </div>
+            <div className="col col-brief">
+              {staleNote}
+              <BriefScreen
+                brief={brief}
+                onChange={setBrief}
+                analysis={result.analysis}
+                clientName={result.clientName}
+                activeIds={activeIds}
+                onActivate={setActiveIds}
+              />
+            </div>
+          </>
         )}
       </main>
     </div>

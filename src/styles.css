@@ -443,11 +443,23 @@ textarea {
 /* On phones the original request stays at the top while scrolling the points */
 .original {
   position: sticky;
-  top: 0;
-  z-index: 2;
+  top: 53px; /* below the step tabs */
+  z-index: 3;
+}
+
+.original-folded .card-head {
+  margin: 0;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .original-text {
+  position: relative;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 22vh;
@@ -598,6 +610,7 @@ button.point:hover {
 }
 
 .point-quote {
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-style: italic;
   quotes: '“' '”';
@@ -686,6 +699,261 @@ button.point:hover {
   text-align: right;
 }
 
+/* Workspace and steps ----------------------------------------------------- */
+
+.workspace > .col {
+  display: none;
+}
+
+.workspace.show-paste > .col-paste,
+.workspace.show-review > .col-review,
+.workspace.show-brief > .col-brief {
+  display: block;
+}
+
+.steps {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.step {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.step:hover {
+  background: #f0efe9;
+}
+
+.step-on,
+.step-on:hover {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.notice-warn {
+  border-color: #e3b341;
+  background: var(--unclear-bg);
+  color: var(--unclear);
+}
+
+/* Sticky bottom bar with the main action, always in thumb reach on phones */
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px -16px -16px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(246, 245, 241, 0.94);
+  backdrop-filter: blur(6px);
+  border-top: 1px solid var(--line);
+}
+
+.action-bar .btn {
+  flex: 1 1 140px;
+}
+
+.toast {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--confirmed);
+}
+
+.toast:empty {
+  display: none;
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 8px 2px;
+  min-height: 40px;
+  color: var(--brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.icon-btn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: var(--missing-bg);
+  color: var(--missing);
+}
+
+/* Brief screen ------------------------------------------------------------ */
+
+.brief-head {
+  margin-bottom: 12px;
+}
+
+.brief-head .screen-title {
+  margin-top: 0;
+}
+
+.brief-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.brief-main {
+  display: grid;
+  gap: 16px;
+}
+
+.brief-side {
+  order: -1;
+}
+
+.brief-original {
+  position: static;
+}
+
+.text-input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 1rem; /* 16px keeps iOS from zooming in */
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+}
+
+.text-input:focus {
+  border-color: var(--brand);
+  outline: 2px solid rgba(31, 95, 74, 0.25);
+  outline-offset: 0;
+}
+
+.text-input.muted {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.title-input {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.fields {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.field-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.field-name {
+  font-weight: 600;
+}
+
+.field-tbc .text-input {
+  border-style: dashed;
+  background: #fbfaf7;
+}
+
+.field-set .text-input {
+  border-left: 3px solid var(--confirmed);
+}
+
+.tag-tbc {
+  background: var(--unclear-bg);
+  color: var(--unclear);
+}
+
+.field-source {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.field-source q {
+  font-style: italic;
+  quotes: '“' '”';
+  margin-right: 6px;
+}
+
+.edit-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.edit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.check-input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 10px 2px 0;
+  accent-color: var(--brand);
+}
+
+.num {
+  flex: none;
+  width: 22px;
+  padding-top: 9px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.closing-line {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.9rem;
+}
+
 /* Wide screens ------------------------------------------------------------ */
 
 @media (min-width: 900px) {
@@ -709,7 +977,7 @@ button.point:hover {
     flex-direction: column;
     gap: 16px;
     position: sticky;
-    top: 16px;
+    top: 70px;
     max-height: calc(100vh - 32px);
     overflow-y: auto;
   }
@@ -718,8 +986,100 @@ button.point:hover {
     position: static;
   }
 
+  .action-bar {
+    margin: 24px -24px -24px;
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .review-bar {
+    justify-content: flex-end;
+  }
+
+  .review-bar .btn {
+    flex: 0 1 260px;
+  }
+
+  .brief-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+
+  .brief-side {
+    order: 0;
+    position: sticky;
+    top: 70px;
+  }
+
   .original-text {
     max-height: 40vh;
+  }
+}
+
+/* Very wide screens: Paste, Review and Brief side by side ------------------ */
+
+@media (min-width: 1280px) {
+  .steps {
+    display: none;
+  }
+
+  .workspace.has-result {
+    display: grid;
+    grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
+    max-width: none;
+    height: calc(100dvh - 53px);
+    padding: 0;
+  }
+
+  .workspace.has-result > .col {
+    display: block;
+    overflow-y: auto;
+    padding: 20px;
+    border-right: 1px solid var(--line);
+  }
+
+  .workspace.has-result > .col:last-child {
+    border-right: 0;
+  }
+
+  .has-result .screen-title {
+    font-size: 1.4rem;
+  }
+
+  .has-result .paste-screen .lede {
+    font-size: 0.95rem;
+  }
+
+  /* the Review column is narrow: one column, original request pinned at the top */
+  .has-result .review-grid {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .has-result .review-side {
+    display: contents;
+  }
+
+  .has-result .original {
+    position: sticky;
+    top: -20px;
+  }
+
+  .has-result .review-bar,
+  .has-result .brief-original {
+    display: none;
+  }
+
+  .has-result .brief-grid {
+    display: block;
+  }
+
+  .has-result .action-bar {
+    margin: 20px -20px -20px;
+    padding-left: 20px;
+    padding-right: 20px;
   }
 }
 

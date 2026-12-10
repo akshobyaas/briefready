@@ -5,7 +5,8 @@ import type { Label, Point } from '../lib/types';
 interface Props {
   text: string;
   points: Point[];
-  activeId: string | null;
+  /** Points whose quotes are emphasised (the tapped point, or the field being edited). */
+  activeIds: string[];
 }
 
 interface Mark {
@@ -21,7 +22,7 @@ interface Segment {
 }
 
 /** Renders the client's text as plain text, with every quoted phrase highlighted. */
-export default function HighlightedText({ text, points, activeId }: Props) {
+export default function HighlightedText({ text, points, activeIds }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const segments = useMemo<Segment[]>(() => {
@@ -46,17 +47,22 @@ export default function HighlightedText({ text, points, activeId }: Props) {
     return out;
   }, [text, points]);
 
+  const activeKey = activeIds.join(',');
   useEffect(() => {
-    if (!activeId) return;
-    const el = containerRef.current?.querySelector('.hl-active');
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [activeId]);
+    if (!activeKey) return;
+    const box = containerRef.current;
+    const el = box?.querySelector<HTMLElement>('.hl-active');
+    if (!box || !el) return;
+    // scroll only inside the text box, so the page itself does not jump
+    const top = el.offsetTop - box.clientHeight / 3; // .original-text is position: relative
+    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }, [activeKey]);
 
   return (
     <div className="original-text" ref={containerRef}>
       {segments.map((seg, i) => {
         if (!seg.marks.length) return <span key={i}>{seg.text}</span>;
-        const active = seg.marks.find((m) => m.id === activeId);
+        const active = seg.marks.find((m) => activeIds.includes(m.id));
         const shown = active ?? seg.marks[0];
         return (
           <mark key={i} className={`hl hl-${shown.label.toLowerCase()}${active ? ' hl-active' : ''}`}>
