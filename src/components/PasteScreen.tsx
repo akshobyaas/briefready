@@ -12,11 +12,13 @@ interface Props {
   client: string | null;
   onClientChange: (speaker: string) => void;
   error: string | null;
+  /** True while the AI review is running. */
+  busy: boolean;
   onReview: () => void;
 }
 
 export default function PasteScreen(props: Props) {
-  const { text, onTextChange, privateMode, onPrivateModeChange, thread, client, onClientChange, error, onReview } = props;
+  const { text, onTextChange, privateMode, onPrivateModeChange, thread, client, onClientChange, error, busy, onReview } = props;
   const [showExamples, setShowExamples] = useState(false);
   const count = text.length;
 
@@ -79,7 +81,11 @@ export default function PasteScreen(props: Props) {
           </span>
           <span>
             <strong>Private mode (no AI)</strong>
-            <span className="hint block">Uses built-in rules only. Nothing leaves your browser.</span>
+            <span className="hint block">
+              {privateMode
+                ? 'Built-in rules only. Nothing leaves your browser.'
+                : "Off: the client's words are sent to Google Gemini for review (phone numbers and emails are hidden first)."}
+            </span>
           </span>
         </label>
 
@@ -90,8 +96,8 @@ export default function PasteScreen(props: Props) {
         )}
 
         <div className="actions">
-          <button type="submit" className="btn btn-primary">
-            Review request
+          <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>
+            {busy ? 'Reviewing…' : 'Review request'}
           </button>
           <button type="button" className="btn btn-ghost" aria-expanded={showExamples} onClick={() => setShowExamples((v) => !v)}>
             Try an example

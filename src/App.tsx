@@ -1,18 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import BriefScreen from './components/BriefScreen';
 import PasteScreen from './components/PasteScreen';
 import ReviewScreen from './components/ReviewScreen';
-import { analyzeRulesOnly } from './lib/analyze';
+import { fetchAiPoints } from './lib/aiClient';
+import { analyzeRulesOnly, analyzeWithAi } from './lib/analyze';
 import { buildBrief, type Brief } from './lib/brief';
 import { checkInput } from './lib/inputCheck';
 import { clientLines, guessClient, looksLikeThread, parseThread } from './lib/threadCleanup';
 import type { Analysis } from './lib/types';
+import type { Notice } from './components/ReviewScreen';
 
 type Screen = 'paste' | 'review' | 'brief';
 
 interface Result {
   analysis: Analysis;
-  notices: string[];
+  notices: Notice[];
   clientName: string | null;
   /** The pasted text this result was made from (to spot later edits). */
   input: string;
@@ -35,6 +37,9 @@ export default function App() {
   const [briefEdited, setBriefEdited] = useState(false);
   const [screen, setScreen] = useState<Screen>('paste');
   const [activeIds, setActiveIds] = useState<string[]>([]);
+  /** True while the AI review is running. */
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
 
   const thread = useMemo(() => (looksLikeThread(text) ? parseThread(text) : null), [text]);
   const client = thread ? (chosenClient && thread.speakers.includes(chosenClient) ? chosenClient : guessClient(thread)) : null;
@@ -45,7 +50,7 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
-  const review = () => {
+  const review = async () => {
     const problem = checkInput(text);
     if (problem) {
       setError(problem);
@@ -64,11 +69,47 @@ export default function App() {
       return;
     }
     setError(null);
-    const analysis = analyzeRulesOnly(evidence);
-    const notices: string[] = [];
-    if (!privateMode) notices.push('AI review is not connected yet, so these results come from the built-in rules only.');
+    pending.current?.abort();
+
+    let analysis: Analysis;
+    const notices: Notice[] = [];
+    if (privateMode) {
+      // rules only: no network call at all
+      analysis = analyzeRulesOnly(evidence);
+      notices.push({ text: 'Private mode: results come from the built-in rules only. Nothing left your browser.' });
+    } else {
+      const controller = new AbortController();
+      pending.current = controller;
+      setBusy(true);
+      try {
+        const timer = setTimeout(() => controller.abort(), 75_000);
+        const ai = await fetchAiPoints(evidence, controller.signal).finally(() => clearTimeout(timer));
+        if (pending.current !== controller) return; // a newer review started
+        if (ai.ok) {
+          const out = analyzeWithAi(evidence, ai.points);
+          analysis = out.analysis;
+          notices.push({ text: "Reviewed with AI. Every AI point was checked against the client's exact words, and the built-in rules were added." });
+          if (out.dropped.length) {
+            const n = out.dropped.length;
+            notices.push({ text: `${n} AI finding${n === 1 ? ' was' : 's were'} removed because ${n === 1 ? 'its quote is' : 'their quotes are'} not in the client's words.` });
+          }
+        } else {
+          analysis = analyzeRulesOnly(evidence);
+          notices.push({ text: `AI review is unavailable (${ai.error}), so these results come from the built-in rules only.`, warn: true });
+        }
+      } catch {
+        if (pending.current !== controller) return;
+        analysis = analyzeRulesOnly(evidence);
+        notices.push({ text: 'AI review took too long, so these results come from the built-in rules only.', warn: true });
+      } finally {
+        if (pending.current === controller) {
+          pending.current = null;
+          setBusy(false);
+        }
+      }
+    }
     if (analysis.ignored.length)
-      notices.push('Some text looked like instructions to this tool, not part of the request. It was ignored.');
+      notices.push({ text: 'Some text looked like instructions to this tool, not part of the request. It was ignored.' });
     setResult({ analysis, notices, clientName: thread ? client : null, input: text });
     setBrief(buildBrief(analysis));
     setBriefEdited(false);
@@ -132,6 +173,7 @@ export default function App() {
             client={client}
             onClientChange={setChosenClient}
             error={error}
+            busy={busy}
             onReview={review}
           />
         </div>

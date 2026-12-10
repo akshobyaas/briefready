@@ -4,7 +4,7 @@ import OriginalPanel from './OriginalPanel';
 
 interface Props {
   analysis: Analysis;
-  notices: string[];
+  notices: Notice[];
   clientName: string | null;
   activeIds: string[];
   onActivate: (ids: string[]) => void;
@@ -26,6 +26,12 @@ const STATUS_TEXT: Record<DecisionStatus, string> = {
 
 function decisionName(p: Point): string {
   return typeof p.decision === 'number' ? getItem(p.decision).short : 'Other';
+}
+
+export interface Notice {
+  text: string;
+  /** Shown in warning colours (e.g. the AI failed and the rules took over). */
+  warn?: boolean;
 }
 
 export default function ReviewScreen({ analysis, notices, clientName, activeIds, onActivate, onOpenBrief }: Props) {
@@ -67,8 +73,8 @@ export default function ReviewScreen({ analysis, notices, clientName, activeIds,
       </div>
 
       {notices.map((n) => (
-        <p key={n} className="notice">
-          {n}
+        <p key={n.text} className={`notice${n.warn ? ' notice-warn' : ''}`} role={n.warn ? 'alert' : undefined}>
+          {n.text}
         </p>
       ))}
 

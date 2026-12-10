@@ -4,6 +4,7 @@
  */
 
 import { CHECKLIST, isCovered } from './checklist';
+import { verifyPoints } from './evidence';
 import { normalize } from './normalize';
 import { runRules } from './ruleEngine';
 import type { Analysis, DecisionState, Point, Question } from './types';
@@ -87,6 +88,30 @@ export function buildAnalysis(clientText: string, points: Point[], ignored: stri
     ignored,
     mode,
   };
+}
+
+export interface AiAnalysis {
+  analysis: Analysis;
+  /** AI points removed because their quote is not in the client's words (or sits in ignored text). */
+  dropped: Point[];
+}
+
+/**
+ * Full analysis with AI points: every AI point goes through the evidence checker, points quoting
+ * text that looked like instructions to the tool are dropped, then rule points are merged in.
+ */
+export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis {
+  const { points: rulePoints, ignored } = runRules(clientText);
+  const { kept, dropped } = verifyPoints(aiPoints, clientText);
+  const ignoredNorm = ignored.map(normalize);
+  const safe: Point[] = [];
+  for (const p of kept) {
+    const q = normalize(p.quote);
+    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s))) dropped.push(p);
+    else safe.push(p);
+  }
+  const points = mergePoints(safe, rulePoints);
+  return { analysis: buildAnalysis(clientText, points, ignored, 'ai'), dropped };
 }
 
 /** Full analysis with the rule engine only. Nothing leaves the browser. */
