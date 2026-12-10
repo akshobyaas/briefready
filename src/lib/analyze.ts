@@ -1,0 +1,94 @@
+/**
+ * Merge AI points (already verified) with rule points, work out the status of each checklist
+ * decision, readiness, and the prioritised client questions.
+ */
+
+import { CHECKLIST, isCovered } from './checklist';
+import { normalize } from './normalize';
+import { runRules } from './ruleEngine';
+import type { Analysis, DecisionState, Point, Question } from './types';
+
+/**
+ * Merge verified AI points with rule points. AI points come first. A rule point is skipped only
+ * when a point with the same label already contains its quote. Vague-word rule points are always
+ * kept unless an Unclear point already covers their quote.
+ */
+export function mergePoints(aiPoints: Point[], rulePoints: Point[]): Point[] {
+  const merged: Point[] = [...aiPoints];
+  for (const rp of rulePoints) {
+    const rq = normalize(rp.quote);
+    const dup = merged.some((p) => p.label === rp.label && normalize(p.quote).includes(rq) && (p.decision === rp.decision || rp.label === 'Unclear'));
+    if (!dup) merged.push(rp);
+  }
+  return merged.map((p, i) => ({ ...p, id: p.id || `p${i + 1}` }));
+}
+
+export function computeDecisions(points: Point[], clientText: string): DecisionState[] {
+  return CHECKLIST.map((item) => {
+    const mine = points.filter((p) => p.decision === item.id);
+    let status: DecisionState['status'];
+    if (mine.some((p) => p.label === 'Unclear')) status = 'unclear';
+    else if (mine.some((p) => p.label === 'Confirmed' || p.label === 'Excluded')) status = 'settled';
+    else if (isCovered(item.id, clientText)) status = 'mentioned';
+    else status = 'missing';
+    return { item, status, points: mine };
+  });
+}
+
+/** Unclear points' questions and Missing decisions' questions; blockers first; at most `limit`. */
+export function buildQuestions(points: Point[], decisions: DecisionState[], limit = 5): Question[] {
+  const qs: Question[] = [];
+  const seen = new Set<string>();
+  const add = (q: Question) => {
+    const key = normalize(q.text);
+    if (seen.has(key)) return;
+    seen.add(key);
+    qs.push(q);
+  };
+  for (const p of points) {
+    if (p.label !== 'Unclear' || !p.question) continue;
+    const blocker = typeof p.decision === 'number' && p.decision <= 5;
+    add({ id: `q-${p.id}`, text: p.question, decision: p.decision, blocker, kind: 'unclear' });
+  }
+  for (const d of decisions) {
+    if (d.status !== 'missing') continue;
+    add({ id: `q-m${d.item.id}`, text: d.item.question, decision: d.item.id, blocker: d.item.blocker, kind: 'missing' });
+  }
+  const order = (q: Question) => (typeof q.decision === 'number' ? q.decision : 13);
+  // one question per decision at most, unless it is about something specific (an Unclear point)
+  qs.sort((a, b) => Number(b.blocker) - Number(a.blocker) || order(a) - order(b) || (a.kind === b.kind ? 0 : a.kind === 'unclear' ? -1 : 1));
+  const perDecision = new Map<string, number>();
+  const picked: Question[] = [];
+  for (const q of qs) {
+    const key = String(q.decision);
+    const n = perDecision.get(key) ?? 0;
+    if (n >= 2) continue;
+    perDecision.set(key, n + 1);
+    picked.push(q);
+  }
+  return picked.slice(0, limit);
+}
+
+export function buildAnalysis(clientText: string, points: Point[], ignored: string[], mode: Analysis['mode']): Analysis {
+  const decisions = computeDecisions(points, clientText);
+  const missing = decisions.filter((d) => d.status === 'missing').map((d) => d.item);
+  const settledCount = decisions.filter((d) => d.status === 'settled').length;
+  const ready = decisions.filter((d) => d.item.blocker).every((d) => d.status === 'settled');
+  return {
+    clientText,
+    points,
+    decisions,
+    missing,
+    settledCount,
+    ready,
+    questions: buildQuestions(points, decisions),
+    ignored,
+    mode,
+  };
+}
+
+/** Full analysis with the rule engine only. Nothing leaves the browser. */
+export function analyzeRulesOnly(clientText: string): Analysis {
+  const { points, ignored } = runRules(clientText);
+  return buildAnalysis(clientText, mergePoints([], points), ignored, 'rules');
+}

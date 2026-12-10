@@ -1,0 +1,60 @@
+export type Label = 'Confirmed' | 'Unclear' | 'Excluded';
+
+/** Checklist item number 1-12, or "other" when the point is not one of the 12 decisions. */
+export type DecisionRef = number | 'other';
+
+/** One finding about the client's request. Every point carries the client's exact words. */
+export interface Point {
+  id: string;
+  label: Label;
+  decision: DecisionRef;
+  statement: string;
+  /** The client's exact words, copied from their text. */
+  quote: string;
+  /** Unclear only: why it is unclear. */
+  reason?: string;
+  /** Unclear only: one client-friendly question. */
+  question?: string;
+  source: 'rule' | 'ai';
+}
+
+export type Affects = 'Price' | 'Timeline' | 'Scope';
+
+export interface ChecklistItem {
+  id: number;
+  title: string;
+  /** Short name used in the brief, e.g. "Pages". */
+  short: string;
+  affects: Affects[];
+  blocker: boolean;
+  question: string;
+}
+
+export type DecisionStatus = 'settled' | 'unclear' | 'mentioned' | 'missing';
+
+export interface DecisionState {
+  item: ChecklistItem;
+  status: DecisionStatus;
+  points: Point[];
+}
+
+export interface Question {
+  id: string;
+  text: string;
+  decision: DecisionRef;
+  blocker: boolean;
+  kind: 'unclear' | 'missing';
+}
+
+export interface Analysis {
+  clientText: string;
+  points: Point[];
+  decisions: DecisionState[];
+  missing: ChecklistItem[];
+  settledCount: number;
+  ready: boolean;
+  questions: Question[];
+  /** Sentences that looked like instructions to the tool and were ignored. */
+  ignored: string[];
+  mode: 'rules' | 'ai';
+}
