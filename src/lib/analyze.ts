@@ -6,7 +6,9 @@
 import { CHECKLIST, isCovered, saysNotSettled } from './checklist';
 import { verifyPoints } from './evidence';
 import { findQuote, normalize } from './normalize';
+import { isNegationWord } from './negation';
 import { runRules } from './ruleEngine';
+import { findVagueMatches } from './vagueWords';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
 /**
@@ -159,11 +161,59 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   // that quotes the same words for the same decision
   const flags = rulePoints.filter((r) => r.label === 'Unclear' && !r.warning).map((r) => ({ decision: r.decision, q: normalize(r.quote) }));
   const points = mergePoints(safe, rulePoints).filter((p) => {
+    // an AI Unclear point that only re-flags a concrete value the rules confirmed
+    if (isRedundantAiUnclear(p, rulePoints)) return false;
     if (p.source !== 'ai' || p.label === 'Unclear') return true;
     const q = normalize(p.quote);
     return !flags.some((f) => f.decision === p.decision && (q.includes(f.q) || f.q.includes(q)));
   });
   return { analysis: buildAnalysis(clientText, points, ignored, 'ai'), dropped };
+}
+
+const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+const WEEKDAYS = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
+const NUMS = '\\d+|one|two|three|four|five|six|seven|eight|nine|ten|a';
+/** A concrete value: a date, a duration ("2 weeks"), a ₹ amount or a page count. */
+const CONCRETE_RE = new RegExp(
+  [
+    `\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTHS})\\b`,
+    `\\b(?:${MONTHS})\\.?\\s+\\d{1,2}\\b`,
+    `\\b(?:0?[1-9]|[12]\\d|3[01])\\/(?:0?[1-9]|1[0-2])\\b`,
+    `\\b(?:0?[1-9]|[12]\\d|3[01])([.-])(?:0?[1-9]|1[0-2])\\1\\d{2,4}\\b`,
+    `\\b(?:this|next|by|on|before)\\s+(?:${WEEKDAYS})\\b`,
+    `\\b(?:${NUMS})\\s+(?:days?|weeks?|months?)\\b`,
+    `(?:₹|\\brs\\.?|\\binr)\\s?\\d|\\b\\d[\\d,.]*\\s?(?:k|lakhs?|rupees)\\b`,
+    `\\b(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|single)[\\s-]*pages?\\b`,
+  ].join('|'),
+  'i',
+);
+
+/** True when the quote holds a concrete value: a date, a duration, a ₹ amount or a page count. */
+export function hasConcreteValue(quote: string): boolean {
+  return CONCRETE_RE.test(quote);
+}
+
+/**
+ * An AI Unclear point that only re-flags what a rule already confirmed with a concrete value
+ * ("Want it in 2 weeks" marked Unclear because no event was named). It is dropped when:
+ * - a rule Confirmed point for the same decision quotes (nearly) the same words,
+ * - that rule quote holds a concrete value (date, duration, ₹ amount, page count),
+ * - the AI quote has no vague word and no negation,
+ * - and the rules found no contradiction for that decision.
+ */
+export function isRedundantAiUnclear(p: Point, rulePoints: Point[]): boolean {
+  if (p.source !== 'ai' || p.label !== 'Unclear') return false;
+  if (findVagueMatches(p.quote).length) return false;
+  // "no", "not", "isn't", "without"... (this also covers "is not needed")
+  if (p.quote.split(/\s+/).some(isNegationWord)) return false;
+  if (rulePoints.some((r) => r.sticky && !r.warning && r.decision === p.decision)) return false;
+  const q = normalize(p.quote).replace(/[.,;:!?]+$/, '');
+  return rulePoints.some((r) => {
+    if (r.label !== 'Confirmed' || r.decision !== p.decision || !hasConcreteValue(r.quote)) return false;
+    const rq = normalize(r.quote).replace(/[.,;:!?]+$/, '');
+    if (!(q.includes(rq) || rq.includes(q))) return false;
+    return Math.abs(q.split(' ').length - rq.split(' ').length) <= 2;
+  });
 }
 
 /** Full analysis with the rule engine only. Nothing leaves the browser. */
