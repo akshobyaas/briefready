@@ -18,6 +18,16 @@ export function isNegationWord(word: string): boolean {
 
 const CLAUSE_BREAK = /[.!?;:,\n()]/;
 
+/** "is not needed", "are not required", "isn't needed" right after a thing. */
+const NEGATION_AFTER_RE =
+  /^\s*(?:(?:is|are|was|were|will\s+be|would\s+be)\s+(?:not|never)|(?:is|are|was|were)n['‘’ʼ]?t|won['‘’ʼ]?t\s+be|not)\s+(?:needed|required|necessary|wanted)(?![\p{L}])/iu;
+
+/** When the text right after a thing says it is not needed, returns the length of that phrase. */
+export function negationAfter(textAfter: string): number | null {
+  const m = NEGATION_AFTER_RE.exec(textAfter);
+  return m ? m[0].length : null;
+}
+
 /**
  * True when one of the `maxWords` words just before `index` in `text` is a negation word.
  * Looking back stops at a clause break (full stop, comma, colon, new line...).

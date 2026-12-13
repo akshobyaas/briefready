@@ -26,14 +26,30 @@ export interface NormalizedText {
   map: number[];
 }
 
+const MARK_RE = /\p{M}/u;
+
+/** Characters with the combining marks that follow them ("e" + "\u0301"), so NFKC can compose them. */
+function* clusters(text: string): Generator<[string, number]> {
+  let cur = '';
+  let curIdx = 0;
+  let i = 0;
+  for (const ch of text) {
+    if (cur && MARK_RE.test(ch) && !WHITESPACE_RE.test(cur) && !EMOJI_RE.test(cur)) cur += ch;
+    else {
+      if (cur) yield [cur, curIdx];
+      cur = ch;
+      curIdx = i;
+    }
+    i += ch.length;
+  }
+  if (cur) yield [cur, curIdx];
+}
+
 export function normalizeWithMap(text: string): NormalizedText {
   let norm = '';
   const map: number[] = [];
   let pendingSpace = -1;
-  let i = 0;
-  for (const ch of text) {
-    const idx = i;
-    i += ch.length;
+  for (const [ch, idx] of clusters(text)) {
     if (WHITESPACE_RE.test(ch) || EMOJI_RE.test(ch)) {
       if (norm.length > 0 && pendingSpace < 0) pendingSpace = idx;
       continue;
@@ -63,8 +79,28 @@ export interface Span {
 function spanFromNorm(text: string, n: NormalizedText, at: number, len: number): Span {
   const start = n.map[at];
   const lastIdx = n.map[at + len - 1];
-  const lastCp = text.codePointAt(lastIdx) ?? 0;
-  return { start, end: lastIdx + (lastCp > 0xffff ? 2 : 1) };
+  let end = lastIdx + ((text.codePointAt(lastIdx) ?? 0) > 0xffff ? 2 : 1);
+  // include combining marks that belong to the last character
+  while (end < text.length && MARK_RE.test(String.fromCodePoint(text.codePointAt(end)!))) end += (text.codePointAt(end)! > 0xffff ? 2 : 1);
+  return { start, end };
+}
+
+const WORD_CHAR = /[\p{L}\p{N}\p{M}]/u;
+
+/**
+ * indexOf for a normalised quote in normalised text, matching whole words only: a quote that
+ * starts or ends with a letter or digit must not continue a longer word ("log" is not in "blog").
+ */
+export function indexOfQuote(norm: string, q: string, from = 0): number {
+  if (!q) return -1;
+  const checkStart = WORD_CHAR.test(q[0]);
+  const checkEnd = WORD_CHAR.test(q[q.length - 1]);
+  for (let at = norm.indexOf(q, from); at >= 0; at = norm.indexOf(q, at + 1)) {
+    if (checkStart && at > 0 && WORD_CHAR.test(norm[at - 1])) continue;
+    if (checkEnd && at + q.length < norm.length && WORD_CHAR.test(norm[at + q.length])) continue;
+    return at;
+  }
+  return -1;
 }
 
 /** Find the first place `quote` appears in `text` after normalisation. */
@@ -72,7 +108,7 @@ export function findQuote(text: string, quote: string): Span | null {
   const q = normalize(quote);
   if (!q) return null;
   const n = normalizeWithMap(text);
-  const at = n.norm.indexOf(q);
+  const at = indexOfQuote(n.norm, q);
   if (at < 0) return null;
   return spanFromNorm(text, n, at, q.length);
 }
@@ -83,15 +119,15 @@ export function findAllQuotes(text: string, quote: string): Span[] {
   if (!q) return [];
   const n = normalizeWithMap(text);
   const spans: Span[] = [];
-  let at = n.norm.indexOf(q);
+  let at = indexOfQuote(n.norm, q);
   while (at >= 0) {
     spans.push(spanFromNorm(text, n, at, q.length));
-    at = n.norm.indexOf(q, at + q.length);
+    at = indexOfQuote(n.norm, q, at + q.length);
   }
   return spans;
 }
 
 export function quoteAppearsIn(text: string, quote: string): boolean {
   const q = normalize(quote);
-  return q.length > 0 && normalize(text).includes(q);
+  return q.length > 0 && indexOfQuote(normalize(text), q) >= 0;
 }

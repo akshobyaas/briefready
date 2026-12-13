@@ -6,7 +6,7 @@ export interface Piece {
   end: number;
 }
 
-const ABBREVIATIONS = new Set(['dr', 'mr', 'mrs', 'ms', 'st', 'jr', 'sr', 'prof', 'no', 'vs', 'approx', 'e.g', 'i.e']);
+const ABBREVIATIONS = new Set(['dr', 'mr', 'mrs', 'ms', 'st', 'jr', 'sr', 'prof', 'no', 'vs', 'approx', 'e.g', 'i.e', 'rs', 'inr']);
 
 function trimPiece(text: string, start: number, end: number): Piece | null {
   while (start < end && /\s/.test(text[start])) start++;

@@ -4,7 +4,7 @@
  */
 
 import { getItem } from './checklist';
-import { negationBefore, isNegationWord } from './negation';
+import { negationAfter, negationBefore, isNegationWord } from './negation';
 import { cap, splitClauses, splitSentences, wordCount, type Piece } from './text';
 import type { DecisionRef, Label, Point } from './types';
 import { findVagueMatches, type VagueMatch } from './vagueWords';
@@ -53,7 +53,8 @@ const PURPOSE_STOP = new Set([
 ]);
 const PURPOSE_KEEP_AND = /^(?:android|ios)$/i;
 
-const PAGE_COUNT_RE = wb(`(\\d+|${NUM_WORDS}|single)[\\s-]*pages?(?:r)?`);
+const PAGE_COUNT_RE = wb(`(\\d+\\s*(?:-|–|to)\\s*\\d+|\\d+|${NUM_WORDS}|single)[\\s-]*pages?(?:r)?`);
+const PAGE_RANGE_RE = /\d\s*(?:-|–|to)\s*\d/;
 const PAGE_NAME = 'home\\s?page|home|about\\s+us|about|services|gallery|contact\\s+us|contact|menu|blog|portfolio|pricing|faqs?|team|products|testimonials|photos|careers|reviews|locations?';
 const PAGE_SEP = '\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*|\\s*\\/\\s*';
 const PAGE_RUN_RE = wb(`(?:${PAGE_NAME})(?:(?:${PAGE_SEP})(?:${PAGE_NAME}))*`);
@@ -91,7 +92,10 @@ const FEATURE_EXTEND_RE = /^\s+(?:should|will|must|to|that|which)\b/i;
 const DATE_SRC = [
   `\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTHS})\\.?(?:\\s+\\d{4})?`,
   `(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?`,
-  `\\d{1,2}[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?`,
+  // numeric dates: day/month ("10/01") or a full date with a year ("15.12.2026", "10-12-2026");
+  // "1.5", "4-5" and "2.0" are amounts, ranges and versions, not dates
+  `(?:0?[1-9]|[12]\\d|3[01])\\/(?:0?[1-9]|1[0-2])(?:\\/(?:\\d{4}|\\d{2}))?(?!\\s*(?:k|lakhs?|pages?)(?![\\p{L}]))`,
+  `(?:0?[1-9]|[12]\\d|3[01])([.-])(?:0?[1-9]|1[0-2])\\1(?:\\d{4}|\\d{2})`,
   `(?:this|next|coming)\\s+(?:${WEEKDAYS}|week|weekend|month)`,
   `end\\s+of\\s+(?:the\\s+|this\\s+|next\\s+)?(?:week|month|${MONTHS})`,
   `tomorrow|today|tonight`,
@@ -255,9 +259,12 @@ function detectProject(text: string, clause: Piece, vague: VagueMatch[]): Raw[] 
 function detectPages(text: string, sentence: Piece): Raw[] {
   const out: Raw[] = [];
   for (const { start, end, m } of matchesIn(text, sentence, PAGE_COUNT_RE)) {
-    const n = m[1].toLowerCase();
+    const n = m[1].toLowerCase().replace(/\s*(?:–|to)\s*/, '-');
+    const range = PAGE_RANGE_RE.test(m[1]);
     out.push({
       kind: 'pages', decision: 2, start, end, clause: sentence,
+      // "2-3 pages" is a range, not an exact count
+      fixed: range ? { label: 'Unclear', reason: 'No exact count. Ask for the number.', question: getItem(2).question } : undefined,
       statement: n === 'single' || n === 'one' || n === '1' ? 'Single page' : `${n} pages`,
       name: `${n} pages`,
     });
@@ -404,8 +411,14 @@ function resolve(raw: Raw, text: string, vague: VagueMatch[]): { p: Point; start
   }
 
   const negAt = raw.kind === 'deadline' || raw.kind === 'event' ? null : negationBefore(text, start, 3);
+  const negAfterLen = raw.kind === 'deadline' || raw.kind === 'event' ? null : negationAfter(text.slice(end));
   const clauseHasNeg = CLAUSE_KINDS.includes(raw.kind) && text.slice(start, end).split(/\s+/).some(isNegationWord);
-  if (negAt !== null) {
+  if (negAt === null && negAfterLen !== null) {
+    // "Login is not required."
+    label = 'Excluded';
+    end += negAfterLen;
+    statement = `No ${lowerFirst(raw.name ?? raw.statement)}`;
+  } else if (negAt !== null) {
     label = 'Excluded';
     start = negAt;
     const tail = /^\s+(?:needed|required|necessary)\b/i.exec(text.slice(end));

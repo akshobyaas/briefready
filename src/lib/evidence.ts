@@ -1,11 +1,13 @@
 /**
  * Evidence checker: every AI point must quote the client's own words.
  * - Quote not found in the client's lines (after normalising) -> point dropped.
- * - Confirmed quote with a negation word within 3 words before it -> changed to Unclear.
+ * - Confirmed quote with a negation word within 3 words before it, or followed by "is not needed"
+ *   and the like -> changed to Unclear.
+ * Quotes must match whole words: "log" is not found in "blog".
  */
 
-import { isNegationWord } from './negation';
-import { normalize, normalizeWithMap } from './normalize';
+import { isNegationWord, negationAfter } from './negation';
+import { indexOfQuote, normalize, normalizeWithMap } from './normalize';
 import type { Point } from './types';
 
 export interface EvidenceResult {
@@ -34,7 +36,7 @@ export function verifyPoints(points: Point[], clientText: string): EvidenceResul
   const dropped: Point[] = [];
   for (const point of points) {
     const q = normalize(point.quote ?? '');
-    const at = q ? norm.indexOf(q) : -1;
+    const at = q ? indexOfQuote(norm, q) : -1;
     if (at < 0) {
       dropped.push(point);
       continue;
@@ -42,8 +44,9 @@ export function verifyPoints(points: Point[], clientText: string): EvidenceResul
     if (point.label === 'Confirmed') {
       // check every occurrence: if any is negated, it is not safe to confirm
       let negated = false;
-      for (let i = at; i >= 0; i = norm.indexOf(q, i + 1)) {
-        if (negatedBefore(norm, i)) {
+      for (let i = at; i >= 0; i = indexOfQuote(norm, q, i + 1)) {
+        // "no login" before it, or "login is not needed" after it
+        if (negatedBefore(norm, i) || negationAfter(norm.slice(i + q.length)) !== null) {
           negated = true;
           break;
         }

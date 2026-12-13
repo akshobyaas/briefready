@@ -24,12 +24,33 @@ export function maskContacts(input: string): Masked {
     map[key] = m;
     return key;
   });
-  text = text.replace(PHONE, (m) => {
+  const maskPhone = (m: string): string => {
     const digits = m.replace(/\D/g, '').length;
     if (digits < 8 || digits > 15) return m;
     const key = `[phone ${++phones}]`;
     map[key] = m;
     return key;
+  };
+  text = text.replace(PHONE, (m) => {
+    if (m.replace(/\D/g, '').length <= 15) return maskPhone(m);
+    // several numbers written side by side ("9876543210 9123456780"): group the space-separated
+    // parts into numbers of at most 13 digits (+91 and 10 digits fits) and mask each one
+    const parts = m.split(/(\s+)/);
+    let out = '';
+    let cur = '';
+    let curDigits = 0;
+    for (let k = 0; k < parts.length; k += 2) {
+      const part = parts[k];
+      const d = part.replace(/\D/g, '').length;
+      if (cur && curDigits + d > 13) {
+        out += maskPhone(cur) + parts[k - 1];
+        cur = '';
+        curDigits = 0;
+      }
+      cur += (cur ? parts[k - 1] : '') + part;
+      curDigits += d;
+    }
+    return out + maskPhone(cur);
   });
   return { text, map };
 }

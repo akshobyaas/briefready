@@ -61,7 +61,9 @@ export function getItem(id: number): ChecklistItem {
 
 const MONTHS = 'jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december';
 const WEEKDAYS = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun';
-const DATE_HINT = `\\d|${MONTHS}|${WEEKDAYS}|this|next|end|the|tomorrow|tonight|today|diwali|christmas|new year`;
+const DATE_HINT = `\\d|${MONTHS}|${WEEKDAYS}|this|next|end|tomorrow|tonight|today|diwali|christmas|new year`;
+// "may" is usually the verb ("customers may call"), so it only counts as a month next to a number
+const MONTHS_NOT_MAY = MONTHS.replace('|may|', '|');
 
 /** Word-boundary helper. */
 const w = (alts: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts})(?![\\p{L}\\p{N}])`, 'iu');
@@ -75,9 +77,11 @@ export const COVERAGE: Record<number, RegExp[]> = {
   2: [w('pages?|screens?|home ?page|about (?:us|page)|contact (?:us|page)|gallery|menu')],
   3: [w('forms?|booking|bookings|book|payments?|pay|login|log in|sign in|accounts?|cart|checkout|orders?|ordering|gallery|blog|chat|map|enquiry|enquiries|inquiry|whatsapp|tracking|admin')],
   4: [
-    w(`${MONTHS}|${WEEKDAYS}|deadline|launch|live|weeks?|months?|days?|tomorrow|today`),
+    w(`${MONTHS_NOT_MAY}|${WEEKDAYS}|deadline|launch|live|weeks?|months?|days?|tomorrow|today`),
+    w('\\d{1,2}(?:st|nd|rd|th)?\\s+may|may\\s+\\d{1,2}'),
     w(`(?:by|before|within|until|till)\\s+(?:the\\s+)?(?:${DATE_HINT})`),
-    /\d{1,2}[/.-]\d{1,2}/,
+    // numeric dates as in the rule engine, so "10-12k", "4-5 pages" and phone numbers do not count
+    w('(?:0?[1-9]|[12]\\d|3[01])\\/(?:0?[1-9]|1[0-2])|(?:0?[1-9]|[12]\\d|3[01])([.-])(?:0?[1-9]|1[0-2])\\1(?:\\d{4}|\\d{2})'),
   ],
   5: [/₹/, w('rs|rupees|budget|lakh|lakhs|cost|price|inr'), /\d\s?k\b/i],
   6: [w('content|text|photos?|images?|pictures?|logo|we will send|provide|provided')],
