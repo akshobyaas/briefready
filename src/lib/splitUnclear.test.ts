@@ -33,10 +33,13 @@ describe('AI Unclear points already split into a vague word and a Confirmed part
     expect(analysis.points.some((p) => p.label === 'Unclear' && p.decision === 1 && /maybe/.test(p.quote))).toBe(true);
   });
 
-  it('keeps the AI point when the Confirmed part belongs to another decision', () => {
+  it('when the Confirmed part belongs to another decision, the rule point for the vague word is kept instead', () => {
     const text = 'Simple site. Budget is ₹20,000.';
     const { analysis } = analyzeWithAi(text, [ai('Unclear', 1, 'Simple site. Budget is ₹20,000.')]);
-    expect(analysis.points.some((p) => p.source === 'ai' && p.label === 'Unclear')).toBe(true);
+    // the AI quote also covers the confirmed budget, so the rule's short "Simple" point stands for it
+    expect(analysis.points.some((p) => p.source === 'ai')).toBe(false);
+    expect(analysis.points.some((p) => p.label === 'Unclear' && p.quote === 'Simple')).toBe(true);
+    expect(analysis.points.some((p) => p.label === 'Confirmed' && p.decision === 5)).toBe(true);
   });
 
   it('keeps the AI point when its quote has no vague word', () => {

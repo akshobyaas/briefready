@@ -19,4 +19,6 @@ export const NEW_REQUESTS = {
     'We need monthly maintenance for 6 months after launch.',
   ].join(' '),
   oldSite: 'Make the new website same as our old site but with online payments. The old site has 4 pages. Budget is 30k.',
+  candles:
+    'Need an online store for my handmade candles. Customers should pay by UPI and cards, no cash on delivery. Around 30 products to start. My sister will handle product photos. Launch before Diwali. Should be mobile friendly and SEO friendly.',
 };

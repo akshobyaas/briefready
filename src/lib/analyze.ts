@@ -3,11 +3,11 @@
  * decision, readiness, and the prioritised client questions.
  */
 
-import { CHECKLIST, getItem, isCovered, mentionedQuestion, saysNotSettled } from './checklist';
+import { CHECKLIST, coveringKeyword, getItem, isCovered, mentionedQuestion, saysNotSettled } from './checklist';
 import { verifyPoints } from './evidence';
 import { findQuote, normalize } from './normalize';
 import { isNegationWord } from './negation';
-import { amountCount, budgetQuestion, runRules } from './ruleEngine';
+import { amountCount, budgetQuestion, runRules, vagueDetails } from './ruleEngine';
 import { findVagueMatches } from './vagueWords';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
@@ -168,8 +168,15 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
     // "Excluded" point that only says something is not there yet ("We don't have a logo yet"): that is
     // something to ask about, not something the client does not want
     const notYet = p.label === 'Excluded' && /(?<![\p{L}])yet(?![\p{L}])/iu.test(p.quote);
-    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote) || notYet) dropped.push(p);
-    else safe.push(p);
+    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote) || notYet) {
+      dropped.push(p);
+      continue;
+    }
+    // decisions 8-12 only with their own keywords: "My sister will handle product photos" is content (6),
+    // not support (12)
+    const placed = placeAiPoint(p);
+    if (placed) safe.push(placed);
+    else dropped.push(p);
   }
   // the brief is built from Confirmed points only, so a rule's Unclear flag (vague word, "maybe",
   // contradiction, event date that is not a go-live date) beats an AI Confirmed or Excluded point
@@ -183,9 +190,102 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
     const q = normalize(p.quote);
     return !flags.some((f) => f.decision === p.decision && (q.includes(f.q) || f.q.includes(q)));
   });
-  const points = mergePoints(aiKept, rulePoints);
-  const final = points.filter((p) => !isSplitAiUnclear(p, points, clientText));
-  return { analysis: buildAnalysis(clientText, final, ignored, 'ai'), dropped };
+  // an AI Confirmed point with a vague word ("Around 30 products to start", "SEO friendly") is Unclear
+  const aiReady = aiKept.map((p) => {
+    if (p.label !== 'Confirmed') return p;
+    const vague = findVagueMatches(p.quote);
+    if (!vague.length) return p;
+    const d = vagueDetails(vague[0]);
+    return { ...p, label: 'Unclear' as const, reason: d.reason, question: d.question };
+  });
+  const points = mergePoints(aiReady, rulePoints);
+  const split = points.filter((p) => !isSplitAiUnclear(p, points, clientText));
+  const merged = absorbRuleUnclear(split, clientText);
+  return { analysis: buildAnalysis(clientText, oneDecisionPerQuote(merged), ignored, 'ai'), dropped };
+}
+
+/**
+ * An AI point for decisions 8-12 (approval, revisions, done, domain/hosting, support) must contain that
+ * decision's own keywords. Otherwise it moves to the one other decision (2-12) whose keywords it has, or
+ * is dropped (null). Decision 1's keywords ("website", "site") are in almost every sentence, so it is
+ * never a target.
+ */
+export function placeAiPoint(p: Point): Point | null {
+  if (typeof p.decision !== 'number' || p.decision < 8) return p;
+  if (coveringKeyword(p.decision, p.quote)) return p;
+  const targets = CHECKLIST.filter((c) => c.id >= 2 && c.id !== p.decision && coveringKeyword(c.id, p.quote));
+  if (targets.length !== 1) return null;
+  const moved: Point = { ...p, decision: targets[0].id };
+  if (moved.label === 'Unclear' && !moved.question) moved.question = targets[0].question;
+  return moved;
+}
+
+/**
+ * Merge an AI Unclear point (including one softened from Confirmed because its quote has a vague word)
+ * with the one rule Unclear point inside its quote, so the same words are not flagged twice:
+ * - normally one finding with the AI's longer quote and the rule's decision, reason and question
+ *   ("Around 30 products to start", asked about "Around 30 products");
+ * - if the AI quote also covers a Confirmed fact ("Full e-commerce app ... admin panel"), the rule's
+ *   short point is kept instead, so confirmed facts are not shown as unclear.
+ */
+function absorbRuleUnclear(points: Point[], clientText: string): Point[] {
+  const gone = new Set<Point>();
+  const spanOf = (p: Point) => findQuote(clientText, p.quote);
+  const out = points.map((p) => {
+    if (p.source !== 'ai' || p.label !== 'Unclear' || gone.has(p)) return p;
+    const span = spanOf(p);
+    if (!span) return p;
+    const inside = points.filter((r) => {
+      if (r === p || r.source !== 'rule' || r.label !== 'Unclear' || r.warning || gone.has(r)) return false;
+      const rs = spanOf(r);
+      return !!rs && span.start <= rs.start && rs.end <= span.end;
+    });
+    if (inside.length !== 1) return p;
+    const r = inside[0];
+    const coversConfirmed = points.some((c) => {
+      if (c.label !== 'Confirmed') return false;
+      const cs = spanOf(c);
+      return !!cs && cs.start < span.end && span.start < cs.end;
+    });
+    if (coversConfirmed) {
+      gone.add(p);
+      return p;
+    }
+    gone.add(r);
+    return { ...p, decision: r.decision, statement: r.statement, reason: r.reason, question: r.question, sticky: r.sticky };
+  });
+  return out.filter((p) => !gone.has(p));
+}
+
+/**
+ * One quote never settles two different decisions, or shows as both Confirmed and Unclear:
+ * - a Confirmed point is dropped when an Unclear point (not a side warning) has the same quote;
+ * - when Confirmed/Excluded points with the same quote name different decisions, only the decisions whose
+ *   keywords are in the quote keep it (if none has, the first point is kept);
+ * - exact duplicates (same label, decision and quote) are kept once.
+ */
+export function oneDecisionPerQuote(points: Point[]): Point[] {
+  const key = (p: Point) => normalize(p.quote).replace(/[\s.,;:!?]+$/, '');
+  const unclearQuotes = new Set(points.filter((p) => p.label === 'Unclear' && !p.warning).map(key));
+  const out = points.filter((p) => p.label !== 'Confirmed' || !unclearQuotes.has(key(p)));
+  const settling = out.filter((p) => p.label !== 'Unclear');
+  const drop = new Set<Point>();
+  const byQuote = new Map<string, Point[]>();
+  for (const p of settling) byQuote.set(key(p), [...(byQuote.get(key(p)) ?? []), p]);
+  for (const group of byQuote.values()) {
+    const seen = new Set<string>();
+    for (const p of group) {
+      const k = `${p.label}|${p.decision}`;
+      if (seen.has(k)) drop.add(p);
+      seen.add(k);
+    }
+    const rest = group.filter((p) => !drop.has(p));
+    if (new Set(rest.map((p) => String(p.decision))).size < 2) continue;
+    const fits = rest.filter((p) => typeof p.decision !== 'number' || coveringKeyword(p.decision, p.quote));
+    const keep = fits.length ? fits : rest.slice(0, 1);
+    for (const p of rest) if (!keep.includes(p)) drop.add(p);
+  }
+  return out.filter((p) => !drop.has(p));
 }
 
 const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';

@@ -61,6 +61,9 @@ const PAGE_RUN_RE = wb(`(?:${PAGE_NAME})(?:(?:${PAGE_SEP})(?:${PAGE_NAME}))*`);
 const PAGE_SEP_RE = new RegExp(PAGE_SEP, 'i');
 const UNAMBIGUOUS_PAGES = new Set(['menu', 'gallery', 'blog', 'faq', 'faqs', 'pricing', 'testimonials']);
 
+/** Ways to pay online: "pay by UPI and cards", "UPI / card payments". */
+const PAY_METHOD = '(?:upi|cards?|credit\\s+cards?|debit\\s+cards?|net\\s?banking|gpay|google\\s+pay|phonepe|paytm|razorpay|wallets?)';
+
 interface FeatureDef {
   re: string;
   name: (m: string) => string;
@@ -75,6 +78,12 @@ const FEATURES: FeatureDef[] = [
   { re: 'members?(?:hip)?\\s+(?:login|area|portal|plans?|cards?)|memberships?', name: () => 'Membership', family: 'login' },
   { re: '(?:class|batch|course)\\s+(?:timings?|schedules?|timetables?)|timetable', name: (m) => cap(m) },
   { re: '(?:table|room|class|appointment|slot)\\s+bookings?|book\\s+(?:a\\s+)?(?:table|room|class|slot|appointment)s?', name: (m) => cap(m) },
+  { re: 'cash\\s+on\\s+delivery|cod', name: () => 'Cash on delivery', family: 'cod' },
+  {
+    re: `pay\\s+(?:by|via|through|using|with)\\s+${PAY_METHOD}(?:\\s*(?:,|and|or|&|\\/)\\s*${PAY_METHOD})*|${PAY_METHOD}(?:\\s*(?:,|and|or|&|\\/)\\s*${PAY_METHOD})*\\s+payments?`,
+    name: () => 'Online payments',
+    family: 'payments',
+  },
   { re: 'online\\s+payments?|payment\\s+gateway|pay\\s+online|payments?', name: () => 'Online payments', family: 'payments' },
   { re: 'customer\\s+(?:login|accounts?)|log\\s?in|sign\\s?in|sign\\s?up|accounts?|register', name: () => 'Customer login / accounts', family: 'login' },
   { re: 'shopping\\s+cart|cart|checkout', name: () => 'Shopping cart' },
@@ -125,8 +134,10 @@ const AMOUNT_RE = new RegExp(
 );
 const BUDGET_WORD_RE = /(?<![\p{L}])(?:budget|cost|price|pay|spend|quote)(?![\p{L}])/iu;
 
-const CONTENT_RE = /\b(?:we|i|they|he|she|client|the client|my team|our team|[A-Z][a-z]+)\s+(?:will|shall|can|would|'ll|’ll)\s+(?:send|provide|give|share|write|supply)\s+(?:[\w'’-]+\s+){0,4}?(?:text|texts|content|photos?|images?|pictures?|logo|details|copy|information|info|material|materials|everything|videos?|menu|prices|product\s+list)\b|\b(?:text|content|photos?|images?|logo)\b.{0,30}\b(?:provided|sent|given|supplied)\s+by\b/i;
-const MAINTAIN_RE = /\b[\p{L}]+\s+(?:will|would|can|'ll|’ll)\s+(?:update|manage|maintain|handle|edit)\b/iu;
+const CONTENT_RE = /\b(?:we|i|they|he|she|client|the client|(?:my|our|his|her|their)\s+[a-z]+|[A-Z][a-z]+)\s+(?:will|shall|can|would|'ll|’ll)\s+(?:send|provide|give|share|write|supply|handle|take|shoot|click|prepare|arrange|do)\s+(?:[\w'’-]+\s+){0,4}?(?:text|texts|content|photos?|images?|pictures?|logo|details|copy|information|info|material|materials|everything|videos?|menu|prices|product\s+list)\b|\b(?:text|content|photos?|images?|logo)\b.{0,30}\b(?:provided|sent|given|supplied)\s+by\b/i;
+// someone keeps the site up to date after launch: needs something that is maintained, not "handle product photos"
+const MAINTAIN_RE =
+  /\b[\p{L}]+\s+(?:will|would|can|'ll|’ll)\s+(?:update|manage|maintain|handle|edit)\s+(?:the\s+|our\s+|my\s+|all\s+)?(?:site|website|app|products?|stock|inventory|prices|menu|listings?|catalogue|catalog|content|blog|orders)(?!\s+(?:photos?|pictures?|images?|shoots?|descriptions?))\b/iu;
 const SUPPORT_RE = wb('(?:monthly|yearly|annual|ongoing)\\s+(?:support|maintenance|updates)|(?:support|maintenance)\\s+for\\s+\\d+\\s+months?');
 const APPROVAL_RE = wb('approves?|approved\\s+by|approval|final\\s+say|signs?\\s+off|sign-off|will\\s+decide|decides');
 const REVISIONS_RE = wb(`(?:\\d+|${NUM_WORDS}|unlimited)\\s+(?:rounds?\\s+of\\s+)?(?:revisions?|changes|edits|corrections)|(?:\\d+|${NUM_WORDS})\\s+rounds?`);
@@ -231,6 +242,12 @@ function questionForVague(v: VagueMatch, decision: DecisionRef): string {
     case 'scope':
       return `"${q}" leaves the list open. What must be in the first version, and what can wait?`;
   }
+}
+
+/** Decision, reason, question and statement for a vague word, as the rules would show it. */
+export function vagueDetails(v: VagueMatch): { decision: DecisionRef; reason: string; question: string; statement: string } {
+  const decision = vagueDecision(v);
+  return { decision, reason: v.group.reason, question: questionForVague(v, decision), statement: `${v.group.statement}: "${v.quote}"` };
 }
 
 function vagueDecision(v: VagueMatch): DecisionRef {

@@ -84,7 +84,7 @@ export default function App() {
       ];
       if (dropped.length) {
         const n = dropped.length;
-        notices.push({ text: `${n} AI finding${n === 1 ? ' was' : 's were'} removed because ${n === 1 ? 'it' : 'they'} did not pass the evidence check (quote not in the client's words, or about something not decided yet).` });
+        notices.push({ text: `${n} AI finding${n === 1 ? ' was' : 's were'} removed because ${n === 1 ? 'it' : 'they'} did not pass the evidence check (quote not in the client's words, about something not decided yet, or filed under a decision it does not mention).` });
       }
       return { analysis, notices };
     } catch {
