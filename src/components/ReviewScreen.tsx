@@ -67,6 +67,25 @@ export default function ReviewScreen({ analysis, notices, clientName, activeIds,
         <p className="readiness-count">
           <strong>{analysis.settledCount} of 12</strong> decisions settled
         </p>
+        <div
+          className="meter"
+          role="img"
+          aria-label={(['settled', 'unclear', 'mentioned', 'missing'] as DecisionStatus[])
+            .map((s) => `${analysis.decisions.filter((d) => d.status === s).length} ${STATUS_TEXT[s].toLowerCase()}`)
+            .join(', ')}
+        >
+          {analysis.decisions.map((d) => (
+            <span
+              key={d.item.id}
+              className={`meter-cell meter-${d.status}${d.item.blocker ? ' meter-blocker' : ''}`}
+              title={`${d.item.id}. ${d.item.title}: ${STATUS_TEXT[d.status]}`}
+            />
+          ))}
+        </div>
+        <div className="meter-caption" aria-hidden="true">
+          <span>Blockers</span>
+          <span>Other decisions</span>
+        </div>
         {!analysis.ready && openBlockers.length > 0 && (
           <p className="readiness-detail">Still open: {openBlockers.map((d) => d.item.short).join(', ')}</p>
         )}

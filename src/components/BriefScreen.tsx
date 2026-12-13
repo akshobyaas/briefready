@@ -19,8 +19,23 @@ function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + 2}px`;
+    const fit = () => {
+      // a hidden box (Brief screen not shown yet) measures 0: wait until it is visible
+      if (el.getClientRects().length === 0) return;
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight + 2}px`;
+    };
+    fit();
+    // measure again when the box becomes visible or its width changes (text rewraps)
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== width) {
+        width = el.clientWidth;
+        fit();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [props.value]);
   return <textarea ref={ref} rows={1} {...props} />;
 }
