@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AI_WAIT_MS } from '../lib/aiClient';
 import { EXAMPLES } from '../lib/examples';
 import { MAX_CHARS } from '../lib/inputCheck';
 import type { Thread } from '../lib/threadCleanup';
@@ -103,6 +104,13 @@ export default function PasteScreen(props: Props) {
             Try an example
           </button>
         </div>
+
+        {busy && (
+          <p className="progress" role="status">
+            <span className="spinner" aria-hidden="true" />
+            Checking with AI… (up to {AI_WAIT_MS / 1000} s)
+          </p>
+        )}
 
         {showExamples && (
           <div className="examples" role="list" aria-label="Example requests">

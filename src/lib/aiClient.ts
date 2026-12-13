@@ -3,6 +3,9 @@
 import { AnalyzeResponseSchema, toPoints } from './aiContract';
 import type { Point } from './types';
 
+/** The longest the app waits for the AI (both server attempts together) before using the rules. */
+export const AI_WAIT_MS = 12_000;
+
 export type AiFetchResult = { ok: true; points: Point[] } | { ok: false; error: string };
 
 export async function fetchAiPoints(clientText: string, signal?: AbortSignal): Promise<AiFetchResult> {
@@ -12,7 +15,7 @@ export async function fetchAiPoints(clientText: string, signal?: AbortSignal): P
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: clientText }),
-      signal: signal ?? AbortSignal.timeout(75_000),
+      signal: signal ?? AbortSignal.timeout(AI_WAIT_MS),
     });
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') throw e;

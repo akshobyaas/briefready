@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import BriefScreen from './components/BriefScreen';
 import PasteScreen from './components/PasteScreen';
 import ReviewScreen from './components/ReviewScreen';
-import { fetchAiPoints } from './lib/aiClient';
+import { AI_WAIT_MS, fetchAiPoints } from './lib/aiClient';
 import { analyzeRulesOnly, analyzeWithAi } from './lib/analyze';
 import { buildBrief, type Brief } from './lib/brief';
 import { checkInput } from './lib/inputCheck';
@@ -82,7 +82,7 @@ export default function App() {
       pending.current = controller;
       setBusy(true);
       try {
-        const timer = setTimeout(() => controller.abort(), 75_000);
+        const timer = setTimeout(() => controller.abort(), AI_WAIT_MS);
         const ai = await fetchAiPoints(evidence, controller.signal).finally(() => clearTimeout(timer));
         if (pending.current !== controller) return; // a newer review started
         if (ai.ok) {
@@ -100,7 +100,10 @@ export default function App() {
       } catch {
         if (pending.current !== controller) return;
         analysis = analyzeRulesOnly(evidence);
-        notices.push({ text: 'AI review took too long, so these results come from the built-in rules only.', warn: true });
+        notices.push({
+          text: `AI review took longer than ${AI_WAIT_MS / 1000} seconds, so these results come from the built-in rules only.`,
+          warn: true,
+        });
       } finally {
         if (pending.current === controller) {
           pending.current = null;

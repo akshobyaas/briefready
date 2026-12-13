@@ -14,9 +14,15 @@ import { maskContacts, unmask } from './mask.js';
 export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 /** Used for the retry when the main model is overloaded (HTTP 503 / 429) or too slow. */
 export const DEFAULT_FALLBACK_MODEL = 'gemini-3.8-flash';
-/** The main model gets this long before the retry moves to the fallback model. */
-export const MAIN_TIMEOUT_MS = 15_000;
-export const FALLBACK_TIMEOUT_MS = 25_000;
+/**
+ * Both attempts together get at most this long, so the browser (which gives up at 12 s) gets an
+ * answer or an error in time. The main model gets up to MAIN_TIMEOUT_MS of it; the retry gets
+ * whatever is left.
+ */
+export const TOTAL_TIMEOUT_MS = 11_000;
+export const MAIN_TIMEOUT_MS = 7_000;
+/** No retry when less than this is left: it could not finish in time. */
+const MIN_RETRY_MS = 1_500;
 
 /**
  * Quoting and sorting needs little reasoning, and the default thinking made replies take up to a
@@ -35,8 +41,10 @@ export interface GeminiOptions {
   fetchImpl?: typeof fetch;
   /** Override the thinking level for every attempt. */
   thinkingLevel?: string;
-  /** Override the per-attempt timeout in ms. */
+  /** Override the main model's timeout in ms. */
   timeoutMs?: number;
+  /** Override the total time for both attempts in ms. */
+  totalMs?: number;
 }
 
 export type GeminiResult = { ok: true; points: AiPoint[]; model: string } | { ok: false; error: string };
@@ -106,15 +114,22 @@ async function attempt(text: string, model: string, timeoutMs: number, opts: Gem
 }
 
 /**
- * Analyse client text with Gemini. Tries at most twice; when the main model is overloaded or too
- * slow the retry uses the fallback model. Never throws.
+ * Analyse client text with Gemini. Tries at most twice, within TOTAL_TIMEOUT_MS for both; when the
+ * main model is overloaded or too slow the retry uses the fallback model. Never throws.
  */
 export async function analyzeWithGemini(clientText: string, opts: GeminiOptions): Promise<GeminiResult> {
   let model = opts.model || DEFAULT_MODEL;
-  let timeoutMs = opts.timeoutMs ?? MAIN_TIMEOUT_MS;
+  const totalMs = opts.totalMs ?? TOTAL_TIMEOUT_MS;
+  const deadline = Date.now() + totalMs;
   const { text, map } = maskContacts(clientText);
   let lastError = 'unknown error';
   for (let i = 0; i < 2; i++) {
+    const left = deadline - Date.now();
+    if (i > 0 && left < Math.min(MIN_RETRY_MS, totalMs / 4)) {
+      lastError += '; no time left to retry';
+      break;
+    }
+    const timeoutMs = i === 0 ? Math.min(opts.timeoutMs ?? MAIN_TIMEOUT_MS, left) : left;
     try {
       const points = await attempt(text, model, timeoutMs, opts);
       const restored = points.map((p) => ({
@@ -128,10 +143,7 @@ export async function analyzeWithGemini(clientText: string, opts: GeminiOptions)
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
       if (!(e instanceof AttemptError) || !e.retry) break;
-      if (e.overloaded) {
-        model = opts.fallbackModel || DEFAULT_FALLBACK_MODEL;
-        timeoutMs = opts.timeoutMs ?? FALLBACK_TIMEOUT_MS;
-      }
+      if (e.overloaded) model = opts.fallbackModel || DEFAULT_FALLBACK_MODEL;
     }
   }
   return { ok: false, error: lastError };

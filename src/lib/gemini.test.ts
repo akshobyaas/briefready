@@ -88,4 +88,38 @@ describe('analyzeWithGemini', () => {
     const levels = fetchImpl.mock.calls.map((c) => JSON.parse(String(c[1]!.body)).generationConfig.thinkingConfig.thinkingLevel);
     expect(levels).toEqual(['low', 'minimal']);
   });
+
+  describe('total time cap', () => {
+    // a fake Gemini that never answers until the request is aborted
+    const hang = vi.fn(
+      (_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))),
+    );
+
+    it('gives both attempts together no more than the total time', async () => {
+      hang.mockClear();
+      const t0 = Date.now();
+      const r = await analyzeWithGemini(TEXT, { apiKey: 'k', timeoutMs: 150, totalMs: 400, fetchImpl: hang as typeof fetch });
+      const took = Date.now() - t0;
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('took too long') });
+      expect(hang).toHaveBeenCalledTimes(2);
+      expect(took).toBeGreaterThanOrEqual(380);
+      expect(took).toBeLessThan(700);
+    });
+
+    it('skips the retry when there is no time left for it', async () => {
+      hang.mockClear();
+      const r = await analyzeWithGemini(TEXT, { apiKey: 'k', timeoutMs: 400, totalMs: 400, fetchImpl: hang as typeof fetch });
+      expect(hang).toHaveBeenCalledTimes(1);
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no time left') });
+    });
+
+    it('defaults to 11 s in total, within the 12 s the browser waits', async () => {
+      const { TOTAL_TIMEOUT_MS, MAIN_TIMEOUT_MS } = await import('./gemini');
+      const { AI_WAIT_MS } = await import('./aiClient');
+      expect(TOTAL_TIMEOUT_MS).toBeLessThan(AI_WAIT_MS);
+      expect(MAIN_TIMEOUT_MS).toBeLessThan(TOTAL_TIMEOUT_MS);
+      expect(AI_WAIT_MS).toBe(12_000);
+    });
+  });
 });
