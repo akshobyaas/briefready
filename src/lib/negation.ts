@@ -3,6 +3,9 @@
 const NEGATION_WORDS = new Set([
   'no', 'not', 'never', 'without', 'dont', 'nor', 'none',
   'cant', 'cannot', 'wont', 'shouldnt', 'doesnt', 'didnt', 'isnt', 'arent', 'neednt', 'wouldnt', 'mustnt',
+  // Hindi / Marathi / Kannada. Not "na" ("add a blog na" is a tag), "nai" ("nai website" is "new
+  // website") or "mat" ("yoga mat"): those only count in the phrases of NEGATION_AFTER_RE below.
+  'nahi', 'nahin', 'nako', 'nakko', 'beda', 'bedi', 'illa', 'bekilla', 'bekagilla',
 ]);
 
 /** True when a single word is a negation word (no, not, don't, dont, without, never, shouldn't...). */
@@ -22,9 +25,23 @@ const CLAUSE_BREAK = /[.!?;:,\n()]/;
 const NEGATION_AFTER_RE =
   /^\s*(?:(?:is|are|was|were|will\s+be|would\s+be)\s+(?:not|never)|(?:is|are|was|were)n['‘’ʼ]?t|won['‘’ʼ]?t\s+be|not)\s+(?:needed|required|necessary|wanted)(?![\p{L}])/iu;
 
+/**
+ * Hindi / Marathi / Kannada negation after the thing: "Login wala kuch nahi chahiye", "login mat
+ * rakhna", "payment nako", "login beda", "payment option illa", "app beku illa". Up to three filler
+ * words ("wala", "kuch", "option"...) may come between the thing and the negation.
+ */
+const INDIC_NEGATION_AFTER_RE = new RegExp(
+  '^\\s*(?:(?:wala|wali|wale|vala|vali|vale|ka|ki|ke|bhi|koi|kuch|kuchh|option|options|feature|features|system|facility|ge|u|ondu|enu|yenu)\\s+){0,3}' +
+    '(?:(?:nahi|nahin|nai|na)\\s+(?:chahiye|chaiye|chahie|chahte|hona|hoga|rakhna|rakho|dena|do)|nahi|nahin' +
+    '|mat\\s+(?:rakho|rakhna|rakhiye|dalo|dalna|daliye|karo|karna|kariye|banao|banana|do|dena|chahiye)' +
+    '|nako|nakko|beda|bedi|beku\\s+illa|bekilla|bekagilla|illa)' +
+    '(?:\\s+(?:chahiye|chaiye|hai|he|hoga|ri|guru|re|bhai|yaar))*(?![\\p{L}])',
+  'iu',
+);
+
 /** When the text right after a thing says it is not needed, returns the length of that phrase. */
 export function negationAfter(textAfter: string): number | null {
-  const m = NEGATION_AFTER_RE.exec(textAfter);
+  const m = NEGATION_AFTER_RE.exec(textAfter) ?? INDIC_NEGATION_AFTER_RE.exec(textAfter);
   return m ? m[0].length : null;
 }
 

@@ -101,6 +101,15 @@ const FEATURES: FeatureDef[] = [
   { re: 'newsletter', name: () => 'Newsletter' },
 ];
 const FEATURE_RES = FEATURES.map((f) => ({ ...f, rx: wb(f.re) }));
+
+/** The features a quote names, as comparable keys (the feature family, else its name): "Login wala kuch nahi chahiye" -> ["login"]. */
+export function featureKeys(quote: string): string[] {
+  const keys = new Set<string>();
+  for (const def of FEATURE_RES) {
+    for (const m of quote.matchAll(new RegExp(def.rx.source, 'giu'))) keys.add(def.family ?? def.name(m[0]).toLowerCase());
+  }
+  return [...keys];
+}
 const FEATURE_EXTEND_RE = /^\s+(?:should|will|must|to|that|which)\b/i;
 
 const DATE_SRC = [

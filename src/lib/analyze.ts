@@ -7,7 +7,7 @@ import { CHECKLIST, coveringKeyword, getItem, isCovered, mentionedQuestion, says
 import { verifyPoints } from './evidence';
 import { findQuote, normalize } from './normalize';
 import { isNegationWord } from './negation';
-import { amountCount, budgetQuestion, runRules, vagueDetails } from './ruleEngine';
+import { amountCount, budgetQuestion, featureKeys, runRules, vagueDetails } from './ruleEngine';
 import { findVagueMatches } from './vagueWords';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
@@ -119,8 +119,28 @@ export function buildQuestions(points: Point[], decisions: DecisionState[], limi
   return picked.slice(0, limit);
 }
 
+/**
+ * Final safety rule: Excluded always wins over Confirmed. A Confirmed point is removed when its quote lies
+ * inside an Excluded point's quote ("Login" inside "Login wala kuch nahi chahiye"), or when it names the
+ * same feature as an Excluded point.
+ */
+export function excludedWins(points: Point[], clientText: string): Point[] {
+  const excluded = points.filter((p) => p.label === 'Excluded');
+  if (!excluded.length) return points;
+  const spans = excluded.map((e) => findQuote(clientText, e.quote)).filter((s) => s !== null);
+  const excludedFeatures = new Set(excluded.flatMap((e) => featureKeys(e.quote)));
+  return points.filter((p) => {
+    if (p.label !== 'Confirmed') return true;
+    const s = findQuote(clientText, p.quote);
+    if (s && spans.some((e) => e.start <= s.start && s.end <= e.end)) return false;
+    // same feature: only for feature points, so "online store" is not removed by "no online payments"
+    if (p.decision === 3 && featureKeys(p.quote).some((k) => excludedFeatures.has(k))) return false;
+    return true;
+  });
+}
+
 export function buildAnalysis(clientText: string, allPoints: Point[], ignored: string[], mode: Analysis['mode']): Analysis {
-  const points = dedupeUnclear(allPoints, clientText);
+  const points = dedupeUnclear(excludedWins(allPoints, clientText), clientText);
   const decisions = computeDecisions(points, clientText);
   const missing = decisions.filter((d) => d.status === 'missing').map((d) => d.item);
   const settledCount = decisions.filter((d) => d.status === 'settled').length;
