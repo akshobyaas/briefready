@@ -45,7 +45,7 @@ const NUM_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten';
 const INJECTION_RE = /\b(?:ignore|disregard|forget)\b.{0,40}\b(?:instructions?|prompts?|rules)\b|\bmark\s+(?:everything|all|it all)\b|\byou are now\b|\bsystem prompt\b|\bact as an?\b/i;
 
 const PROJECT_RE = wb(
-  `(?:(online|e-?commerce|mobile|web|android|ios|business|personal|portfolio|wordpress|shopify|new)\\s+)?(landing page|website|web site|web app|app|site|portfolio|catalogue|catalog|store|shop)`,
+  `(?:(online|e-?commerce|mobile|web|android|ios|business|personal|portfolio|wordpress|shopify|new)\\s+)?(landing page|(?:single|one)[\\s-]page(?:\\s+(?:website|site))?|event\\s+page|website|web site|web app|app|site|portfolio|catalogue|catalog|store|shop)`,
 );
 const PURPOSE_STOP = new Set([
   'with', 'by', 'before', 'on', 'in', 'within', 'that', 'which', 'so', 'but', 'where', 'also', 'please', 'to',
@@ -69,7 +69,12 @@ interface FeatureDef {
 const FEATURES: FeatureDef[] = [
   { re: 'whatsapp\\s+(?:me|us)\\s+to\\s+(?:book|order|enquire)', name: (m) => (/order/i.test(m) ? 'Orders' : /enquire/i.test(m) ? 'Enquiries' : 'Booking') + ' via WhatsApp' },
   { re: 'whatsapp\\s+(?:button|chat|link|icon)', name: () => 'WhatsApp button' },
-  { re: '(?:contact|enquiry|inquiry|booking|order|feedback)\\s+form', name: (m) => cap(m) },
+  { re: '(?:contact|enquiry|inquiry|booking|order|feedback|registration|sign[\\s-]?up|admission|application)\\s+form', name: (m) => cap(m) },
+  { re: 'whatsapp\\s+(?:me|us)', name: () => 'Contact via WhatsApp' },
+  { re: 'pay\\s+(?:the\\s+|their\\s+)?(?:monthly\\s+|membership\\s+|class\\s+|course\\s+|school\\s+)?fees?(?:\\s+online)?|(?:fee|fees)\\s+payments?|online\\s+fee\\s+payments?', name: () => 'Online fee payment', family: 'payments' },
+  { re: 'members?(?:hip)?\\s+(?:login|area|portal|plans?|cards?)|memberships?', name: () => 'Membership', family: 'login' },
+  { re: '(?:class|batch|course)\\s+(?:timings?|schedules?|timetables?)|timetable', name: (m) => cap(m) },
+  { re: '(?:table|room|class|appointment|slot)\\s+bookings?|book\\s+(?:a\\s+)?(?:table|room|class|slot|appointment)s?', name: (m) => cap(m) },
   { re: 'online\\s+payments?|payment\\s+gateway|pay\\s+online|payments?', name: () => 'Online payments', family: 'payments' },
   { re: 'customer\\s+(?:login|accounts?)|log\\s?in|sign\\s?in|sign\\s?up|accounts?|register', name: () => 'Customer login / accounts', family: 'login' },
   { re: 'shopping\\s+cart|cart|checkout', name: () => 'Shopping cart' },
@@ -105,7 +110,7 @@ const DATE_SRC = [
 ].join('|');
 const DATE_RE = wb(DATE_SRC);
 const DEADLINE_PREFIX_RE = /(?:(?:go[\s-]live|be\s+live|live|launch(?:ed)?|ready|done|delivered|completed|finished|deadline(?:\s+is)?|due|needed|need\s+it|want\s+it|wanted)\s+)?(?:(?:by|before|on|until|till)\s+)?$/i;
-const EVENT_RE = wb('event|wedding|opening|inauguration|sale|festival|exhibition|party|function|conference|workshop|seminar|concert');
+const EVENT_RE = wb('event|wedding|opening|inauguration|sale|festival|fest|exhibition|party|function|conference|workshop|seminar|concert|annual\\s+day|sports\\s+day|day\\s+celebrations?|celebration|reunion|ceremony|competition|tournament|marathon');
 const SHORT_DEADLINE_RE = new RegExp(
   `\\b(?:today|tonight|tomorrow|this\\s+(?:week|weekend|${WEEKDAYS})|next\\s+(?:${WEEKDAYS})|(?:by|on|before)\\s+(?:${WEEKDAYS})|in\\s+(?:\\d|a|one|two|three|few|a\\s+few)\\s+days?|in\\s+(?:a|one|1)\\s+week)\\b`,
   'i',
@@ -120,7 +125,7 @@ const AMOUNT_RE = new RegExp(
 );
 const BUDGET_WORD_RE = /(?<![\p{L}])(?:budget|cost|price|pay|spend|quote)(?![\p{L}])/iu;
 
-const CONTENT_RE = /\b(?:we|i|they|he|she|client|the client|my team|our team|[A-Z][a-z]+)\s+(?:will|shall|can|would|'ll|’ll)\s+(?:send|provide|give|share|write|supply)\b|\b(?:text|content|photos?|images?|logo)\b.{0,30}\b(?:provided|sent|given|supplied)\s+by\b/i;
+const CONTENT_RE = /\b(?:we|i|they|he|she|client|the client|my team|our team|[A-Z][a-z]+)\s+(?:will|shall|can|would|'ll|’ll)\s+(?:send|provide|give|share|write|supply)\s+(?:[\w'’-]+\s+){0,4}?(?:text|texts|content|photos?|images?|pictures?|logo|details|copy|information|info|material|materials|everything|videos?|menu|prices|product\s+list)\b|\b(?:text|content|photos?|images?|logo)\b.{0,30}\b(?:provided|sent|given|supplied)\s+by\b/i;
 const MAINTAIN_RE = /\b[\p{L}]+\s+(?:will|would|can|'ll|’ll)\s+(?:update|manage|maintain|handle|edit)\b/iu;
 const SUPPORT_RE = wb('(?:monthly|yearly|annual|ongoing)\\s+(?:support|maintenance|updates)|(?:support|maintenance)\\s+for\\s+\\d+\\s+months?');
 const APPROVAL_RE = wb('approves?|approved\\s+by|approval|final\\s+say|signs?\\s+off|sign-off|will\\s+decide|decides');
@@ -134,6 +139,10 @@ const LANGS = 'english|kannada|hindi|tamil|telugu|malayalam|marathi|bengali|guja
 const LANG_RE = wb(`(?:${LANGS})(?:(?:\\s*,\\s*|\\s+and\\s+|\\s*&\\s*)(?:${LANGS}))*`);
 
 const HEDGE_RE = wb('maybe|later|perhaps|if\\s+possible|optional|might');
+/** Common Kannada / Hindi words in mixed-language requests. Clauses with them keep the short English quote, so these words are never part of a Confirmed fact. */
+const NON_ENGLISH_RE = wb(
+  'namma|nanna|ondu|beku|bekku|maadi|madi|irli|idhe|ide|ge|alli|mujhe|muje|chahiye|chaiye|ke|liye|ka|ki|hai|hain|hona|hoga|apne|apna|apni|mera|meri|mere|hamara|hamare|hamari|aur|bhi|wala|wali|karo|kar|dena|dedo|chahte|chahta|chahti',
+);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -155,6 +164,40 @@ function overlaps(a: { start: number; end: number }, b: { start: number; end: nu
   return a.start < b.end && b.start < a.end;
 }
 
+/** "40-50k" -> 40000 and 50000; "₹1.5 lakh" -> 150000. Null when no amount is found. */
+export function parseAmounts(q: string): number[] | null {
+  const all = [
+    ...q.matchAll(/(₹|(?<![\p{L}])rs\.?\s?|(?<![\p{L}])inr\s?)?(\d[\d,]*(?:\.\d+)?)\s?(k|lakhs?|l)?(?![\p{L}])(?:\s?(?:-|–|to)\s?(?:₹|rs\.?\s?)?(\d[\d,]*(?:\.\d+)?)\s?(k|lakhs?|l)?(?![\p{L}]))?/giu),
+  ];
+  // prefer a figure marked as money (₹, rs, k, lakh), else a number of at least 1,000
+  const found = all.find((x) => x[1] || x[3] || x[5]) ?? all.find((x) => Number(x[2].replace(/,/g, '')) >= 1000);
+  if (!found) return null;
+  const m = [found[0], found[2], found[3], found[4], found[5]];
+  const unit = (u?: string) => (!u ? 1 : /^k$/i.test(u) ? 1000 : 100000);
+  const num = (s: string) => Number(s.replace(/,/g, ''));
+  // "40-50k": the unit after the second number applies to both
+  const u2 = unit(m[4] ?? m[2]);
+  const u1 = m[3] ? unit(m[2] ?? m[4]) : unit(m[2]);
+  const a = num(m[1]) * u1;
+  if (!Number.isFinite(a) || a <= 0) return null;
+  if (!m[3]) return [a];
+  const b = num(m[3]) * u2;
+  return Number.isFinite(b) && b > 0 ? [a, b] : [a];
+}
+
+const inr = (n: number) => n.toLocaleString('en-IN');
+
+/** The budget question: "Is ₹40,000–50,000 a firm limit, or can it go higher?" Never asks about currency. */
+export function budgetQuestion(quote: string): string {
+  const amounts = parseAmounts(quote);
+  if (!amounts) return getItem(5).question;
+  const figure = amounts.length === 2 ? `₹${inr(amounts[0])}–${inr(amounts[1])}` : `₹${inr(amounts[0])}`;
+  return `Is ${figure} a firm limit, or can it go higher?`;
+}
+
+/** Words that make a stated budget soft: "40-50k, flexible". */
+const BUDGET_SOFT_RE = wb('flexible|negotiable|approx|approximately|roughly|around|about|or so|give or take');
+
 function questionForVague(v: VagueMatch, decision: DecisionRef): string {
   const q = v.quote;
   switch (v.group.key) {
@@ -163,12 +206,14 @@ function questionForVague(v: VagueMatch, decision: DecisionRef): string {
     case 'look':
       return getItem(7).question;
     case 'comparison':
+      if (/^(?:same as|similar to)/i.test(q))
+        return `You said "${q}". What exactly should match: the pages, the design, the features, or all of them?`;
       return `"${q}" can mean a lot. Which parts do you actually need: product listing, search, cart, online payments, customer accounts, delivery tracking?`;
     case 'money':
       return getItem(5).question;
     case 'size':
       if (decision === 2) return getItem(2).question;
-      if (decision === 5) return `You said "${q}". Is that a firm maximum, or is there some room?`;
+      if (decision === 5) return budgetQuestion(q);
       return `You said "${q}". What is the exact number, or a firm maximum?`;
     case 'quality':
       return `What does "${q}" mean for you, so we can both check it is done?`;
@@ -343,12 +388,22 @@ function detectDates(text: string, clause: Piece): Raw[] {
   return out;
 }
 
-function detectBudget(text: string, clause: Piece): Raw[] {
+function detectBudget(text: string, clause: Piece, sentence: Piece): Raw[] {
   return matchesIn(text, clause, AMOUNT_RE).map(({ start, end }) => {
     const before = text.slice(clause.start, start);
     const bw = BUDGET_WORD_RE.exec(before);
     const qStart = bw && wordCount(before.slice(bw.index)) <= 5 ? clause.start + bw.index : start;
-    return { kind: 'budget' as const, decision: 5, start: qStart, end, clause, statement: '' };
+    const raw: Raw = { kind: 'budget', decision: 5, start: qStart, end, clause, statement: '' };
+    // "Budget 40-50k, flexible": a soft word right after the amount (same sentence) keeps it open
+    const after = /^[\s,]*(?:(?:but|and|is|it's|its|it is|quite|very|a bit|bit|little|somewhat)\s+)*/i.exec(text.slice(end, sentence.end))![0];
+    const soft = new RegExp(`^${BUDGET_SOFT_RE.source}`, 'iu').exec(text.slice(end + after.length, sentence.end));
+    if (soft) {
+      raw.end = end + after.length + soft[0].length;
+      const amount = text.slice(start, end);
+      raw.statement = `Budget: ${amount} (client says it is ${soft[0].toLowerCase()})`;
+      raw.fixed = { label: 'Unclear', reason: 'A budget range is given, but the client says it is not fixed.', question: budgetQuestion(amount) };
+    }
+    return raw;
   });
 }
 
@@ -497,7 +552,7 @@ export function runRules(clientText: string): RuleResult {
       raws.push(...detectProject(text, clause, vagueAll));
       raws.push(...detectFeatures(text, clause));
       if (!isContent) raws.push(...detectDates(text, clause));
-      raws.push(...detectBudget(text, clause));
+      raws.push(...detectBudget(text, clause, sentence));
       raws.push(...detectClauseFacts(text, clause));
     }
   }
@@ -540,6 +595,43 @@ export function runRules(clientText: string): RuleResult {
       r.p.statement = `${name}: said required`;
       r.p.reason = reason;
       r.p.question = question;
+    }
+  }
+
+  // whole clause as quote and statement ("Add online table booking", "redesign our existing restaurant
+  // website") when a short clause, or the part of it between "and"s, states exactly one feature or the
+  // project and nothing else
+  for (const r of resolved) {
+    if (r.p.label !== 'Confirmed' || (r.raw.kind !== 'feature' && r.raw.kind !== 'project')) continue;
+    // a project with a stated purpose already has a good quote ("site for my bakery")
+    if (r.raw.kind === 'project' && r.raw.statement !== r.raw.name) continue;
+    const c = r.raw.clause;
+    if (c.end <= c.start) continue;
+    const candidates: { start: number; end: number }[] = [{ start: c.start, end: c.end }];
+    // the part between "and" / "&" / "plus" that holds the point
+    const sep = /\s+(?:and|&|plus|as well as)\s+/gi;
+    let segStart = c.start;
+    for (const m of [...c.text.matchAll(sep), null]) {
+      const segEnd = m ? c.start + m.index : c.end;
+      if (segStart <= r.start && r.end <= segEnd) candidates.push({ start: segStart, end: segEnd });
+      if (m) segStart = c.start + m.index + m[0].length;
+    }
+    for (const cand of candidates) {
+      const lead = /^(?:(?:and|also|but|so|then|plus|please)\s+)*(?:(?:we|i)\s+)?(?:(?:would\s+like|want|need|wish|plan)\s+(?:to\s+)?)?/i.exec(text.slice(cand.start, cand.end));
+      const start = cand.start + (lead ? lead[0].length : 0);
+      if (start > r.start) continue;
+      const span = { start, end: cand.end };
+      const quote = text.slice(start, cand.end);
+      if (wordCount(quote) > 12 || wordCount(quote) < wordCount(r.p.quote) + 2) continue;
+      if (quote.split(/\s+/).some(isNegationWord) || negationAfter(text.slice(cand.end)) !== null) continue;
+      if (matchesIn(text, { text: quote, ...span }, NON_ENGLISH_RE).length) continue;
+      if (vagueAll.some((v) => overlaps(v, span)) || matchesIn(text, { text: quote, ...span }, HEDGE_RE).length) continue;
+      if (resolved.some((o) => o !== r && overlaps({ start: o.start, end: o.end }, span))) continue;
+      r.start = start;
+      r.end = cand.end;
+      r.p.quote = quote;
+      r.p.statement = cap(quote);
+      break;
     }
   }
 

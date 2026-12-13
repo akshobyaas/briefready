@@ -51,7 +51,7 @@ export const VAGUE_GROUPS: VagueGroup[] = [
   {
     key: 'size',
     name: 'Size',
-    phrases: ['small', 'basic', 'few pages', 'some pages', 'a lot of', 'many', 'about', 'around', 'approximately'],
+    phrases: ['small', 'basic', 'big', 'few pages', 'some pages', 'a lot of', 'many', 'about', 'around', 'approximately'],
     reason: 'No exact count. Ask for the number.',
     statement: 'Size has no exact count',
     decision: 'other',
@@ -73,6 +73,15 @@ export const VAGUE_GROUPS: VagueGroup[] = [
     decision: 3,
   },
 ];
+
+/** Size words that are vague only when they describe the project ("small website"), not other nouns ("small gym"). */
+const PROJECT_SIZE_WORDS = new Set(['small', 'basic', 'big']);
+const PROJECT_AFTER =
+  /^\s+(?:(?:and|,)\s+[\p{L}-]+\s+)?(?:(?:simple|modern|online|e-?commerce|mobile|web|new|static|business|one|single|\d+)[\s-]+)?(?:website|web\s+site|site|web\s+app|app|landing\s+page|pages?|screens?|store|shop|portfolio|catalogue|catalog|project|blog)(?![\p{L}])/iu;
+/** "same as our old site": the comparison quote runs on to what is compared, up to 5 words. */
+const COMPARE_PHRASES = new Set(['same as', 'similar to']);
+const COMPARE_OBJECT = /^\s+(?:[\p{L}\p{N}'’.-]+\s+){0,4}?[\p{L}\p{N}'’.-]*?(?:site|website|app|store|shop|page|one|design)(?![\p{L}])|^\s+[\p{L}\p{N}'’.-]+(?:\s+[\p{L}\p{N}'’.-]+)?/iu;
+const COMPARE_STOP = /\s+(?:but|with|and|so|because|except|plus)(?![\p{L}])[\s\S]*$/iu;
 
 /** Words that only count as vague when a number follows ("about 200", "around 15k"). */
 const APPROX_WORDS = new Set(['about', 'around', 'approximately']);
@@ -102,6 +111,11 @@ export function findVagueMatches(text: string): VagueMatch[] {
       for (const m of text.matchAll(re)) {
         const start = m.index;
         let end = start + m[0].length;
+        if (PROJECT_SIZE_WORDS.has(phrase) && !PROJECT_AFTER.test(text.slice(end))) continue;
+        if (COMPARE_PHRASES.has(phrase)) {
+          const obj = COMPARE_OBJECT.exec(text.slice(end));
+          if (obj) end += obj[0].replace(COMPARE_STOP, '').replace(/[\s.,;:!?]+$/, '').length;
+        }
         if (APPROX_WORDS.has(phrase)) {
           const after = NUMBER_AFTER.exec(text.slice(end));
           if (!after) continue;

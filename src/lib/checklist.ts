@@ -69,13 +69,19 @@ const MONTHS_NOT_MAY = MONTHS.replace('|may|', '|');
 const w = (alts: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts})(?![\\p{L}\\p{N}])`, 'iu');
 
 /**
- * Keywords suggesting each decision is covered. Common words that are often used in other senses
+ * Keywords suggesting each decision is covered. They must be about the project, not the client's
+ * business: "monthly fees" is not support, "final design" is not "done", a "hardware store" is not an
+ * online store, "the owner" alone is not an approver. Common words that are often used in other senses
  * ("home bakery", "before ordering") only count with the context that makes them about the decision.
  */
 export const COVERAGE: Record<number, RegExp[]> = {
-  1: [w('website|web site|site|app|apps|application|landing page|store|portfolio|catalogue|catalog')],
+  1: [w('website|web site|site|app|apps|web app|mobile app|landing page|(?:single|one)[\\s-]page|event page|portfolio|catalogue|catalog|(?:online|e-?commerce|web)\\s+(?:store|shop)')],
   2: [w('pages?|screens?|home ?page|about (?:us|page)|contact (?:us|page)|gallery|menu')],
-  3: [w('forms?|booking|bookings|book|payments?|pay|login|log in|sign in|accounts?|cart|checkout|orders?|ordering|gallery|blog|chat|map|enquiry|enquiries|inquiry|whatsapp|tracking|admin')],
+  3: [
+    w('forms?|booking|bookings|book|payments?|pay|login|log in|sign in|accounts?|cart|checkout|orders?|ordering|gallery|blog|chat|map|enquiry|enquiries|inquiry|whatsapp|tracking|admin'),
+    // things the client's customers do on the site are features: memberships, fees, class timings
+    w('members?|memberships?|fees?|subscriptions?|timings?|schedules?|timetables?|registration|register|sign up|signup'),
+  ],
   4: [
     w(`${MONTHS_NOT_MAY}|${WEEKDAYS}|deadline|launch|live|weeks?|months?|days?|tomorrow|today`),
     w('\\d{1,2}(?:st|nd|rd|th)?\\s+may|may\\s+\\d{1,2}'),
@@ -85,12 +91,18 @@ export const COVERAGE: Record<number, RegExp[]> = {
   ],
   5: [/₹/, w('rs|rupees|budget|lakh|lakhs|cost|price|inr'), /\d\s?k\b/i],
   6: [w('content|text|photos?|images?|pictures?|logo|we will send|provide|provided')],
-  7: [w('design|colou?rs?|theme|style|logo'), /\b(?:like|similar to)\s+[A-Z][\w.]*/],
-  8: [w('approve|approves|approved|approval|final say|owner|manager|decide|decides|sign off')],
+  // "logo" counts under Content (6), which asks who provides or designs it
+  // "approves the final design" is about approval, not the design direction
+  7: [w('(?<!final\\s)design|colou?rs?|theme|style'), /\b(?:like|similar to)\s+[A-Z][\w.]*/],
+  8: [w('approve|approves|approved|approval|final say|decide|decides|will decide|sign off|sign-off')],
   9: [w('revisions?|changes|rounds?|edits|corrections')],
-  10: [w('done|complete|final|handover|go live|launch')],
+  // "final design", "launch date" and "go live by" are about design or deadline, not what counts as done
+  10: [w('handover|hand over|handed over|(?:is|be|considered|counts? as|call it)\\s+(?:done|complete|finished)|done when|finished when|acceptance|testing period|review period')],
   11: [w('domain|hosting|server|website address'), /\w\.(?:com|in|org|net)\b/i],
-  12: [w('support|maintenance|updates|after launch|monthly')],
+  12: [
+    w('maintenance|maintain|after launch|post[\\s-]launch|technical support|website support|ongoing support|(?:monthly|regular|yearly|annual)\\s+(?:support|updates|maintenance)'),
+    w('(?:update|updates|updating)\\s+(?:the\\s+|our\\s+|my\\s+)?(?:site|website|app|products?|content|prices|menu)|(?:keep|keeps)\\s+(?:it|the\\s+site|the\\s+website)\\s+updated'),
+  ],
 };
 
 /** Phrases that say a decision was explicitly NOT settled: "budget not discussed". */
@@ -101,15 +113,29 @@ export function saysNotSettled(quote: string): boolean {
   return /\b(?:not\s+(?:yet\s+)?(?:discussed|decided|fixed|confirmed|known|sure|finali[sz]ed)|tbd|tbc|to be (?:decided|confirmed)|undecided)\b/i.test(quote);
 }
 
-/** True when one of the item's keywords appears in the client's text (outside a "not discussed" phrase). */
-export function isCovered(itemId: number, text: string): boolean {
+/** The first keyword of the item found in the client's text (outside a "not discussed" phrase), or null. */
+export function coveringKeyword(itemId: number, text: string): string | null {
   for (const re of COVERAGE[itemId] ?? []) {
     const global = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
     for (const m of text.matchAll(global)) {
       const after = text.slice(m.index + m[0].length, m.index + m[0].length + 30);
       if (NOT_SETTLED.test(after)) continue;
-      return true;
+      return m[0];
     }
   }
-  return false;
+  return null;
+}
+
+/** True when one of the item's keywords appears in the client's text (outside a "not discussed" phrase). */
+export function isCovered(itemId: number, text: string): boolean {
+  return coveringKeyword(itemId, text) !== null;
+}
+
+/**
+ * Question for a decision the client mentioned but did not settle. Usually the item's own question;
+ * a few keywords get a more specific one ("We don't have a logo yet").
+ */
+export function mentionedQuestion(itemId: number, text: string): string {
+  if (itemId === 6 && /(?<![\p{L}])logo(?![\p{L}])/iu.test(text)) return 'Who will design the logo, and is it part of this project?';
+  return getItem(itemId).question;
 }

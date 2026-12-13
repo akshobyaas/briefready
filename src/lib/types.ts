@@ -47,7 +47,8 @@ export interface Question {
   text: string;
   decision: DecisionRef;
   blocker: boolean;
-  kind: 'unclear' | 'missing';
+  /** unclear: the client said something vague; mentioned: brought up but not settled; missing: never mentioned. */
+  kind: 'unclear' | 'mentioned' | 'missing';
 }
 
 export interface Analysis {

@@ -9,6 +9,10 @@ interface Props {
   activeIds: string[];
   onActivate: (ids: string[]) => void;
   onOpenBrief: () => void;
+  /** Re-runs only the AI step (offered when the AI review was unavailable). */
+  onRetryAi?: () => void;
+  /** True while an AI review is running. */
+  busy?: boolean;
 }
 
 const SECTIONS: { label: Label; title: string; empty: string; help: string }[] = [
@@ -32,9 +36,11 @@ export interface Notice {
   text: string;
   /** Shown in warning colours (e.g. the AI failed and the rules took over). */
   warn?: boolean;
+  /** Offer a "Try AI review again" button (the AI review was unavailable). */
+  retry?: boolean;
 }
 
-export default function ReviewScreen({ analysis, notices, clientName, activeIds, onActivate, onOpenBrief }: Props) {
+export default function ReviewScreen({ analysis, notices, clientName, activeIds, onActivate, onOpenBrief, onRetryAi, busy = false }: Props) {
   const openBlockers = analysis.decisions.filter((d) => d.item.blocker && d.status !== 'settled');
 
   const pointCard = (p: Point) => {
@@ -91,11 +97,26 @@ export default function ReviewScreen({ analysis, notices, clientName, activeIds,
         )}
       </div>
 
-      {notices.map((n) => (
-        <p key={n.text} className={`notice${n.warn ? ' notice-warn' : ''}`} role={n.warn ? 'alert' : undefined}>
-          {n.text}
-        </p>
-      ))}
+      {notices.map((n) =>
+        n.retry && onRetryAi ? (
+          <div key={n.text} className="notice notice-warn notice-with-action" role="alert">
+            <p>{n.text}</p>
+            <button type="button" className="btn btn-ghost btn-small" onClick={onRetryAi} disabled={busy} aria-busy={busy}>
+              {busy ? (
+                <>
+                  <span className="spinner" aria-hidden="true" /> Checking with AI…
+                </>
+              ) : (
+                'Try AI review again'
+              )}
+            </button>
+          </div>
+        ) : (
+          <p key={n.text} className={`notice${n.warn ? ' notice-warn' : ''}`} role={n.warn ? 'alert' : undefined}>
+            {n.text}
+          </p>
+        ),
+      )}
 
       <div className="review-grid">
         <div className="review-points">

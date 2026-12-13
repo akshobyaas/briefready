@@ -642,6 +642,28 @@ h3 {
   color: var(--unclear);
 }
 
+.notice-with-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.notice-with-action p {
+  margin: 0;
+  flex: 1 1 220px;
+}
+
+.notice-with-action .btn {
+  gap: 8px;
+  color: var(--ink);
+}
+
+.notice-with-action .btn:disabled {
+  cursor: progress;
+  color: var(--graphite);
+}
+
 /* Phones: original request first (pinned), then the points, then questions and checklist */
 .review-grid {
   display: flex;

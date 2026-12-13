@@ -21,6 +21,8 @@ interface Result {
   clientName: string | null;
   /** The pasted text this result was made from (to spot later edits). */
   input: string;
+  /** The client's words that were reviewed (only the client's lines for a chat). */
+  evidence: string;
 }
 
 const STEPS: { id: Screen; label: string }[] = [
@@ -53,6 +55,59 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
+  /**
+   * The AI step on its own: AI points, checked against the client's words and merged with the rules.
+   * If the AI is unavailable, the rules' results with a notice that offers to try again. Null when a
+   * newer review started meanwhile.
+   */
+  const aiReview = async (evidence: string): Promise<{ analysis: Analysis; notices: Notice[] } | null> => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    const unavailable = () => ({ analysis: analyzeRulesOnly(evidence), notices: [{ text: AI_UNAVAILABLE, warn: true, retry: true }] });
+    try {
+      const timer = setTimeout(() => controller.abort(), AI_WAIT_MS);
+      const ai = await fetchAiPoints(evidence, controller.signal).finally(() => clearTimeout(timer));
+      if (pending.current !== controller) return null;
+      if (!ai.ok) return unavailable();
+      const { analysis, dropped } = analyzeWithAi(evidence, ai.points);
+      const notices: Notice[] = [
+        { text: "Reviewed with AI. Every AI point was checked against the client's exact words, and the built-in rules were added." },
+      ];
+      if (dropped.length) {
+        const n = dropped.length;
+        notices.push({ text: `${n} AI finding${n === 1 ? ' was' : 's were'} removed because ${n === 1 ? 'it' : 'they'} did not pass the evidence check (quote not in the client's words, or about something not decided yet).` });
+      }
+      return { analysis, notices };
+    } catch {
+      if (pending.current !== controller) return null;
+      return unavailable();
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy(false);
+      }
+    }
+  };
+
+  const withIgnoredNotice = (analysis: Analysis, notices: Notice[]) =>
+    analysis.ignored.length
+      ? [...notices, { text: 'Some text looked like instructions to this tool, not part of the request. It was ignored.' }]
+      : notices;
+
+  /** "Try AI review again": re-runs only the AI step on the same client words. */
+  const retryAi = async () => {
+    if (!result || busy) return;
+    if (briefEdited && !window.confirm('Try the AI review again? The brief will be rebuilt from the new review, and your edits to the brief will be lost.')) return;
+    const out = await aiReview(result.evidence);
+    if (!out) return;
+    setResult({ ...result, analysis: out.analysis, notices: withIgnoredNotice(out.analysis, out.notices) });
+    setBrief(buildBrief(out.analysis));
+    setBriefEdited(false);
+    setActiveIds([]);
+  };
+
   const review = async () => {
     const problem = checkInput(text);
     if (problem) {
@@ -72,48 +127,22 @@ export default function App() {
       return;
     }
     setError(null);
+    // cancel a review still running; its result is then ignored
     pending.current?.abort();
+    pending.current = null;
+    setBusy(false);
 
-    let analysis: Analysis;
-    const notices: Notice[] = [];
+    let out: { analysis: Analysis; notices: Notice[] } | null;
     if (privateMode) {
       // rules only: no network call at all
-      analysis = analyzeRulesOnly(evidence);
-      notices.push({ text: 'Private mode: results come from the built-in rules only. Nothing left your browser.' });
+      out = { analysis: analyzeRulesOnly(evidence), notices: [{ text: 'Private mode: results come from the built-in rules only. Nothing left your browser.' }] };
     } else {
-      const controller = new AbortController();
-      pending.current = controller;
-      setBusy(true);
-      try {
-        const timer = setTimeout(() => controller.abort(), AI_WAIT_MS);
-        const ai = await fetchAiPoints(evidence, controller.signal).finally(() => clearTimeout(timer));
-        if (pending.current !== controller) return; // a newer review started
-        if (ai.ok) {
-          const out = analyzeWithAi(evidence, ai.points);
-          analysis = out.analysis;
-          notices.push({ text: "Reviewed with AI. Every AI point was checked against the client's exact words, and the built-in rules were added." });
-          if (out.dropped.length) {
-            const n = out.dropped.length;
-            notices.push({ text: `${n} AI finding${n === 1 ? ' was' : 's were'} removed because ${n === 1 ? 'it' : 'they'} did not pass the evidence check (quote not in the client's words, or about something not decided yet).` });
-          }
-        } else {
-          analysis = analyzeRulesOnly(evidence);
-          notices.push({ text: AI_UNAVAILABLE, warn: true });
-        }
-      } catch {
-        if (pending.current !== controller) return;
-        analysis = analyzeRulesOnly(evidence);
-        notices.push({ text: AI_UNAVAILABLE, warn: true });
-      } finally {
-        if (pending.current === controller) {
-          pending.current = null;
-          setBusy(false);
-        }
-      }
+      out = await aiReview(evidence);
+      if (!out) return; // a newer review started
     }
-    if (analysis.ignored.length)
-      notices.push({ text: 'Some text looked like instructions to this tool, not part of the request. It was ignored.' });
-    setResult({ analysis, notices, clientName: thread ? client : null, input: text });
+    const { analysis } = out;
+    const notices = withIgnoredNotice(analysis, out.notices);
+    setResult({ analysis, notices, clientName: thread ? client : null, input: text, evidence });
     setBrief(buildBrief(analysis));
     setBriefEdited(false);
     setActiveIds([]);
@@ -191,6 +220,8 @@ export default function App() {
                 activeIds={activeIds}
                 onActivate={setActiveIds}
                 onOpenBrief={() => go('brief')}
+                onRetryAi={retryAi}
+                busy={busy}
               />
             </div>
             <div className="col col-brief">

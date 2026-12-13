@@ -68,7 +68,7 @@ describe('buildBrief', () => {
 
   it('negation: login and payments are listed as not included, never as features', () => {
     const { brief: b } = brief(4);
-    expect(field(b, 'Features').value).toBe('Booking via WhatsApp');
+    expect(field(b, 'Features').value).toBe('People will just WhatsApp me to book');
     expect(b.notIncluded.map((x) => x.text)).toEqual(['No customer login / accounts', 'No online payments']);
   });
 

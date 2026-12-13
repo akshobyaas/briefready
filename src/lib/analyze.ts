@@ -3,11 +3,11 @@
  * decision, readiness, and the prioritised client questions.
  */
 
-import { CHECKLIST, isCovered, saysNotSettled } from './checklist';
+import { CHECKLIST, getItem, isCovered, mentionedQuestion, saysNotSettled } from './checklist';
 import { verifyPoints } from './evidence';
 import { findQuote, normalize } from './normalize';
 import { isNegationWord } from './negation';
-import { runRules } from './ruleEngine';
+import { budgetQuestion, runRules } from './ruleEngine';
 import { findVagueMatches } from './vagueWords';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
@@ -79,8 +79,11 @@ export function dedupeUnclear(points: Point[], clientText: string): Point[] {
   return points.filter((p) => !dropped.has(p));
 }
 
-/** Unclear points' questions and Missing decisions' questions; blockers first; at most `limit`. */
-export function buildQuestions(points: Point[], decisions: DecisionState[], limit = 5): Question[] {
+/**
+ * Questions for Unclear points, for decisions mentioned but not settled, and for Missing decisions.
+ * Blockers first; then Unclear, mentioned, Missing; then checklist order. One per decision; at most `limit`.
+ */
+export function buildQuestions(points: Point[], decisions: DecisionState[], limit = 5, clientText = ''): Question[] {
   const qs: Question[] = [];
   const seen = new Set<string>();
   const add = (q: Question) => {
@@ -96,12 +99,13 @@ export function buildQuestions(points: Point[], decisions: DecisionState[], limi
     add({ id: `q-${p.id}`, text: p.question, decision: p.decision, blocker, kind: 'unclear' });
   }
   for (const d of decisions) {
-    if (d.status !== 'missing') continue;
-    add({ id: `q-m${d.item.id}`, text: d.item.question, decision: d.item.id, blocker: d.item.blocker, kind: 'missing' });
+    if (d.status === 'mentioned')
+      add({ id: `q-n${d.item.id}`, text: mentionedQuestion(d.item.id, clientText), decision: d.item.id, blocker: d.item.blocker, kind: 'mentioned' });
+    if (d.status === 'missing') add({ id: `q-m${d.item.id}`, text: d.item.question, decision: d.item.id, blocker: d.item.blocker, kind: 'missing' });
   }
   const order = (q: Question) => (typeof q.decision === 'number' ? q.decision : 13);
-  // blockers first; within each, Unclear (the client said something vague) before Missing; then checklist order
-  const kindRank = (q: Question) => (q.kind === 'unclear' ? 0 : 1);
+  // blockers first; within each, Unclear (the client said something vague), then mentioned, then Missing; then checklist order
+  const kindRank = (q: Question) => (q.kind === 'unclear' ? 0 : q.kind === 'mentioned' ? 1 : 2);
   qs.sort((a, b) => Number(b.blocker) - Number(a.blocker) || kindRank(a) - kindRank(b) || order(a) - order(b));
   // at most one question per decision
   const asked = new Set<string>();
@@ -128,7 +132,8 @@ export function buildAnalysis(clientText: string, allPoints: Point[], ignored: s
     missing,
     settledCount,
     ready,
-    questions: buildQuestions(points, decisions),
+    // a request ready to quote needs only a short list of remaining questions
+    questions: buildQuestions(points, decisions, ready ? 3 : 5, clientText),
     ignored,
     mode,
   };
@@ -150,23 +155,33 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   const { kept, dropped } = verifyPoints(aiPoints, clientText);
   const ignoredNorm = ignored.map(normalize);
   const safe: Point[] = [];
-  for (const p of kept) {
+  for (const k of kept) {
+    // budgets are in ₹: never ask about currency, and ask about a stated figure the same way the rules do
+    const p = { ...k };
+    if (p.label === 'Unclear' && (p.decision === 5 || /currenc|\b(?:usd|eur|dollars?|euros?)\b/i.test(p.question ?? ''))) {
+      p.question = p.decision === 5 ? budgetQuestion(p.quote) : typeof p.decision === 'number' ? getItem(p.decision).question : undefined;
+    }
     const q = normalize(p.quote);
-    // quoting ignored instructions, or "budget not discussed" (that decision stays Missing)
-    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote)) dropped.push(p);
+    // quoting ignored instructions, or "budget not discussed" (that decision stays Missing), or an
+    // "Excluded" point that only says something is not there yet ("We don't have a logo yet"): that is
+    // something to ask about, not something the client does not want
+    const notYet = p.label === 'Excluded' && /(?<![\p{L}])yet(?![\p{L}])/iu.test(p.quote);
+    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote) || notYet) dropped.push(p);
     else safe.push(p);
   }
   // the brief is built from Confirmed points only, so a rule's Unclear flag (vague word, "maybe",
   // contradiction, event date that is not a go-live date) beats an AI Confirmed or Excluded point
   // that quotes the same words for the same decision
   const flags = rulePoints.filter((r) => r.label === 'Unclear' && !r.warning).map((r) => ({ decision: r.decision, q: normalize(r.quote) }));
-  const points = mergePoints(safe, rulePoints).filter((p) => {
+  // filter the AI points before merging, so a rule point that duplicates a removed AI point is kept
+  const aiKept = safe.filter((p) => {
     // an AI Unclear point that only re-flags a concrete value the rules confirmed
     if (isRedundantAiUnclear(p, rulePoints)) return false;
-    if (p.source !== 'ai' || p.label === 'Unclear') return true;
+    if (p.label === 'Unclear') return true;
     const q = normalize(p.quote);
     return !flags.some((f) => f.decision === p.decision && (q.includes(f.q) || f.q.includes(q)));
   });
+  const points = mergePoints(aiKept, rulePoints);
   const final = points.filter((p) => !isSplitAiUnclear(p, points, clientText));
   return { analysis: buildAnalysis(clientText, final, ignored, 'ai'), dropped };
 }
