@@ -5,7 +5,7 @@
 
 import { CHECKLIST, isCovered, saysNotSettled } from './checklist';
 import { verifyPoints } from './evidence';
-import { normalize } from './normalize';
+import { findQuote, normalize } from './normalize';
 import { runRules } from './ruleEngine';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
@@ -45,6 +45,38 @@ export function computeDecisions(points: Point[], clientText: string): DecisionS
   });
 }
 
+/** Which of two duplicate Unclear points to keep: special rule checks, then rule points, then AI. */
+const keepRank = (p: Point) => (p.sticky ? 0 : p.source === 'rule' ? 1 : 2);
+
+/**
+ * Remove duplicate Unclear points: two Unclear points for the same checklist decision whose quotes
+ * overlap in the client's text are one finding, so only one is kept (see keepRank). The order of the
+ * remaining points is unchanged.
+ */
+export function dedupeUnclear(points: Point[], clientText: string): Point[] {
+  const spanOf = (p: Point) => findQuote(clientText, p.quote);
+  const overlap = (a: Point, b: Point) => {
+    const sa = spanOf(a);
+    const sb = spanOf(b);
+    if (sa && sb) return sa.start < sb.end && sb.start < sa.end;
+    const qa = normalize(a.quote);
+    const qb = normalize(b.quote);
+    return qa.includes(qb) || qb.includes(qa);
+  };
+  const dropped = new Set<Point>();
+  const unclear = points.filter((p) => p.label === 'Unclear');
+  for (let i = 0; i < unclear.length; i++) {
+    for (let j = i + 1; j < unclear.length; j++) {
+      const a = unclear[i];
+      const b = unclear[j];
+      if (dropped.has(a) || dropped.has(b) || a.decision !== b.decision || !overlap(a, b)) continue;
+      // keep the better one; on a tie keep the earlier one
+      dropped.add(keepRank(b) < keepRank(a) ? a : b);
+    }
+  }
+  return points.filter((p) => !dropped.has(p));
+}
+
 /** Unclear points' questions and Missing decisions' questions; blockers first; at most `limit`. */
 export function buildQuestions(points: Point[], decisions: DecisionState[], limit = 5): Question[] {
   const qs: Question[] = [];
@@ -55,7 +87,8 @@ export function buildQuestions(points: Point[], decisions: DecisionState[], limi
     seen.add(key);
     qs.push(q);
   };
-  for (const p of points) {
+  // special rule checks (contradiction, tight deadline) first, so theirs is the question kept
+  for (const p of [...points].sort((a, b) => Number(!!b.sticky) - Number(!!a.sticky))) {
     if (p.label !== 'Unclear' || !p.question) continue;
     const blocker = typeof p.decision === 'number' && p.decision <= 5;
     add({ id: `q-${p.id}`, text: p.question, decision: p.decision, blocker, kind: 'unclear' });
@@ -68,20 +101,20 @@ export function buildQuestions(points: Point[], decisions: DecisionState[], limi
   // blockers first; within each, Unclear (the client said something vague) before Missing; then checklist order
   const kindRank = (q: Question) => (q.kind === 'unclear' ? 0 : 1);
   qs.sort((a, b) => Number(b.blocker) - Number(a.blocker) || kindRank(a) - kindRank(b) || order(a) - order(b));
-  // at most two questions per decision
-  const perDecision = new Map<string, number>();
+  // at most one question per decision
+  const asked = new Set<string>();
   const picked: Question[] = [];
   for (const q of qs) {
     const key = String(q.decision);
-    const n = perDecision.get(key) ?? 0;
-    if (n >= 2) continue;
-    perDecision.set(key, n + 1);
+    if (asked.has(key)) continue;
+    asked.add(key);
     picked.push(q);
   }
   return picked.slice(0, limit);
 }
 
-export function buildAnalysis(clientText: string, points: Point[], ignored: string[], mode: Analysis['mode']): Analysis {
+export function buildAnalysis(clientText: string, allPoints: Point[], ignored: string[], mode: Analysis['mode']): Analysis {
+  const points = dedupeUnclear(allPoints, clientText);
   const decisions = computeDecisions(points, clientText);
   const missing = decisions.filter((d) => d.status === 'missing').map((d) => d.item);
   const settledCount = decisions.filter((d) => d.status === 'settled').length;

@@ -12,6 +12,9 @@ import type { Notice } from './components/ReviewScreen';
 
 type Screen = 'paste' | 'review' | 'brief';
 
+/** Shown whenever the AI review fails or times out. No technical details. */
+const AI_UNAVAILABLE = 'AI review is unavailable right now, so these results come from the built-in rules.';
+
 interface Result {
   analysis: Analysis;
   notices: Notice[];
@@ -95,15 +98,12 @@ export default function App() {
           }
         } else {
           analysis = analyzeRulesOnly(evidence);
-          notices.push({ text: `AI review is unavailable (${ai.error}), so these results come from the built-in rules only.`, warn: true });
+          notices.push({ text: AI_UNAVAILABLE, warn: true });
         }
       } catch {
         if (pending.current !== controller) return;
         analysis = analyzeRulesOnly(evidence);
-        notices.push({
-          text: `AI review took longer than ${AI_WAIT_MS / 1000} seconds, so these results come from the built-in rules only.`,
-          warn: true,
-        });
+        notices.push({ text: AI_UNAVAILABLE, warn: true });
       } finally {
         if (pending.current === controller) {
           pending.current = null;
