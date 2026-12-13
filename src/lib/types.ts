@@ -16,6 +16,10 @@ export interface Point {
   /** Unclear only: one client-friendly question. */
   question?: string;
   source: 'rule' | 'ai';
+  /** Rule point carrying its own check (contradiction, tight deadline): always kept when merging. */
+  sticky?: boolean;
+  /** Rule warning that sits alongside a Confirmed point (tight deadline) instead of replacing it. */
+  warning?: boolean;
 }
 
 export type Affects = 'Price' | 'Timeline' | 'Scope';

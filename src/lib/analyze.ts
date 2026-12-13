@@ -3,7 +3,7 @@
  * decision, readiness, and the prioritised client questions.
  */
 
-import { CHECKLIST, isCovered } from './checklist';
+import { CHECKLIST, isCovered, saysNotSettled } from './checklist';
 import { verifyPoints } from './evidence';
 import { normalize } from './normalize';
 import { runRules } from './ruleEngine';
@@ -19,16 +19,16 @@ export function mergePoints(aiPoints: Point[], rulePoints: Point[]): Point[] {
     const rq = normalize(rp.quote);
     // a rule point is a duplicate when an existing point has the same label and decision and its
     // quote contains the rule's quote. For Unclear (vague-word) points the existing quote must also be
-    // about as short ("ready next week" covers "next week"), so a vague word the AI folded into a
+    // about as short ("It should be affordable" covers "affordable"), so a vague word the AI folded into a
     // long sentence is still flagged on its own, with its own reason and question.
     const rWords = rq.split(' ').length;
     const dup = merged.some((p) => {
       if (p.label !== rp.label || p.decision !== rp.decision) return false;
       const q = normalize(p.quote);
       if (!q.includes(rq)) return false;
-      return rp.label !== 'Unclear' || q.split(' ').length <= rWords + 2;
+      return rp.label !== 'Unclear' || q.split(' ').length <= rWords + 3;
     });
-    if (!dup) merged.push(rp);
+    if (!dup || rp.sticky) merged.push(rp);
   }
   return merged.map((p, i) => ({ ...p, id: p.id || `p${i + 1}` }));
 }
@@ -106,8 +106,9 @@ export interface AiAnalysis {
 }
 
 /**
- * Full analysis with AI points: every AI point goes through the evidence checker, points quoting
- * text that looked like instructions to the tool are dropped, then rule points are merged in.
+ * Full analysis with AI points: every AI point goes through the evidence checker; points quoting
+ * text that looked like instructions to the tool, or saying something is not decided yet, are
+ * dropped; then rule points are merged in.
  */
 export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis {
   const { points: rulePoints, ignored } = runRules(clientText);
@@ -116,10 +117,19 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   const safe: Point[] = [];
   for (const p of kept) {
     const q = normalize(p.quote);
-    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s))) dropped.push(p);
+    // quoting ignored instructions, or "budget not discussed" (that decision stays Missing)
+    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote)) dropped.push(p);
     else safe.push(p);
   }
-  const points = mergePoints(safe, rulePoints);
+  // the brief is built from Confirmed points only, so a rule's Unclear flag (vague word, "maybe",
+  // contradiction, event date that is not a go-live date) beats an AI Confirmed or Excluded point
+  // that quotes the same words for the same decision
+  const flags = rulePoints.filter((r) => r.label === 'Unclear' && !r.warning).map((r) => ({ decision: r.decision, q: normalize(r.quote) }));
+  const points = mergePoints(safe, rulePoints).filter((p) => {
+    if (p.source !== 'ai' || p.label === 'Unclear') return true;
+    const q = normalize(p.quote);
+    return !flags.some((f) => f.decision === p.decision && (q.includes(f.q) || f.q.includes(q)));
+  });
   return { analysis: buildAnalysis(clientText, points, ignored, 'ai'), dropped };
 }
 

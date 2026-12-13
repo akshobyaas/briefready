@@ -52,16 +52,47 @@ describe('analyzeWithAi', () => {
     expect(analysis.ready).toBe(false);
   });
 
+  it('keeps budget Missing when the AI "confirms" that it was not discussed', () => {
+    const { analysis, dropped } = analyzeWithAi(ex(10), [ai('Confirmed', 5, 'Budget not discussed')]);
+    expect(dropped.map((p) => p.quote)).toEqual(['Budget not discussed']);
+    expect(analysis.decisions.find((d) => d.item.id === 5)!.status).toBe('missing');
+  });
+
+  it('keeps the tight-deadline question even when the AI flags the same date', () => {
+    const { analysis } = analyzeWithAi(ex(6), [ai('Unclear', 4, 'by this Saturday')]);
+    expect(analysis.points.some((p) => p.source === 'rule' && p.statement.includes('very tight'))).toBe(true);
+    expect(analysis.questions.some((q) => /smaller first version/.test(q.text))).toBe(true);
+  });
+
+  it("lets a rule's Unclear flag beat an AI Confirmed point on the same words", () => {
+    const { analysis } = analyzeWithAi(ex(6), [ai('Confirmed', 5, 'Budget around 15k.'), ai('Confirmed', 4, 'by this Saturday.')]);
+    const budget = analysis.points.filter((p) => p.decision === 5);
+    expect(budget.map((p) => p.label)).toEqual(['Unclear']);
+    // the tight-deadline warning sits alongside the confirmed date instead of replacing it
+    const deadline = analysis.points.filter((p) => p.decision === 4).map((p) => p.label);
+    expect(deadline).toEqual(expect.arrayContaining(['Confirmed', 'Unclear']));
+  });
+
+  it('does not confirm login in the contradiction example', () => {
+    const { analysis } = analyzeWithAi(ex(5), [ai('Confirmed', 3, 'Before ordering they must log in so we can track orders.')]);
+    expect(analysis.points.some((p) => p.label === 'Confirmed' && /log in/i.test(p.quote))).toBe(false);
+  });
+
+  it('keeps the guest-checkout question when the AI also flags login', () => {
+    const { analysis } = analyzeWithAi(ex(5), [ai('Unclear', 3, 'they must log in')]);
+    expect(analysis.questions.some((q) => /guests/.test(q.text))).toBe(true);
+  });
+
   it('still flags vague words the AI folded into a longer quote (live example 2)', () => {
     const { analysis } = analyzeWithAi(ex(2), [
       ai('Unclear', 1, 'simple website like Amazon for my clothing business', 'A simple website like Amazon'),
-      ai('Unclear', 5, 'affordable'),
+      ai('Unclear', 5, 'It should be affordable'),
       ai('Unclear', 4, 'ready next week'),
     ]);
     const unclear = analysis.points.filter((p) => p.label === 'Unclear').map((p) => p.quote.toLowerCase());
-    expect(unclear).toEqual(expect.arrayContaining(['simple', 'like amazon', 'affordable']));
-    // the same vague word on the same decision is not shown twice
-    expect(unclear.filter((q) => q === 'affordable')).toHaveLength(1);
+    expect(unclear).toEqual(expect.arrayContaining(['simple', 'like amazon']));
+    // the same vague word on the same decision, in a short quote, is not shown twice
+    expect(unclear.filter((q) => q.includes('affordable'))).toHaveLength(1);
     expect(unclear).not.toContain('next week');
   });
 });

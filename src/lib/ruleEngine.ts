@@ -512,6 +512,7 @@ export function runRules(clientText: string): RuleResult {
     const reason = `The client says both yes and no about ${lowerFirst(name)}.`;
     for (const r of neg) {
       r.p.label = 'Unclear';
+      r.p.sticky = true;
       r.p.statement = `${name}: said not needed`;
       r.p.reason = reason;
       r.p.question = question;
@@ -519,6 +520,7 @@ export function runRules(clientText: string): RuleResult {
     for (const r of pos) {
       const c = r.raw.clause;
       r.p.label = 'Unclear';
+      r.p.sticky = true;
       r.p.quote = c.text;
       r.start = c.start;
       r.end = c.end;
@@ -540,7 +542,7 @@ export function runRules(clientText: string): RuleResult {
         end: tight.end,
         raw: tight.raw,
         p: {
-          id: '', label: 'Unclear', decision: 4, source: 'rule',
+          id: '', label: 'Unclear', decision: 4, source: 'rule', sticky: true, warning: true,
           statement: 'Deadline looks very tight for this much work',
           quote: tight.p.quote,
           reason: 'This much work usually takes weeks, not days.',

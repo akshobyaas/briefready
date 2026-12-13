@@ -92,6 +92,11 @@ export const COVERAGE: Record<number, RegExp[]> = {
 /** Phrases that say a decision was explicitly NOT settled: "budget not discussed". */
 const NOT_SETTLED = /^\s*(?:is\s+|was\s+)?(?:not\s+(?:discussed|decided|fixed|mentioned|confirmed|sure|known|yet)|unknown|tbd|tbc|to be decided|undecided)/i;
 
+/** True when the quote says something is not decided yet ("Budget not discussed", "TBD"). */
+export function saysNotSettled(quote: string): boolean {
+  return /\b(?:not\s+(?:yet\s+)?(?:discussed|decided|fixed|confirmed|known|sure|finali[sz]ed)|tbd|tbc|to be (?:decided|confirmed)|undecided)\b/i.test(quote);
+}
+
 /** True when one of the item's keywords appears in the client's text (outside a "not discussed" phrase). */
 export function isCovered(itemId: number, text: string): boolean {
   for (const re of COVERAGE[itemId] ?? []) {

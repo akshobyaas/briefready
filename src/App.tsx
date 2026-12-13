@@ -91,7 +91,7 @@ export default function App() {
           notices.push({ text: "Reviewed with AI. Every AI point was checked against the client's exact words, and the built-in rules were added." });
           if (out.dropped.length) {
             const n = out.dropped.length;
-            notices.push({ text: `${n} AI finding${n === 1 ? ' was' : 's were'} removed because ${n === 1 ? 'its quote is' : 'their quotes are'} not in the client's words.` });
+            notices.push({ text: `${n} AI finding${n === 1 ? ' was' : 's were'} removed because ${n === 1 ? 'it' : 'they'} did not pass the evidence check (quote not in the client's words, or about something not decided yet).` });
           }
         } else {
           analysis = analyzeRulesOnly(evidence);
