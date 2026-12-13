@@ -167,7 +167,8 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
     const q = normalize(p.quote);
     return !flags.some((f) => f.decision === p.decision && (q.includes(f.q) || f.q.includes(q)));
   });
-  return { analysis: buildAnalysis(clientText, points, ignored, 'ai'), dropped };
+  const final = points.filter((p) => !isSplitAiUnclear(p, points, clientText));
+  return { analysis: buildAnalysis(clientText, final, ignored, 'ai'), dropped };
 }
 
 const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
@@ -214,6 +215,44 @@ export function isRedundantAiUnclear(p: Point, rulePoints: Point[]): boolean {
     if (!(q.includes(rq) || rq.includes(q))) return false;
     return Math.abs(q.split(' ').length - rq.split(' ').length) <= 2;
   });
+}
+
+/**
+ * An AI Unclear point whose quote is already fully explained by other points ("Simple site for my
+ * yoga classes" marked Unclear because of "Simple"). It is dropped only when:
+ * - its quote has a vague word, and every vague word has its own Unclear point inside the quote,
+ * - every other word of the quote is covered by a Confirmed point for the same decision,
+ * - the quote has no negation, and the rules found no contradiction for that decision.
+ */
+export function isSplitAiUnclear(p: Point, points: Point[], clientText: string): boolean {
+  if (p.source !== 'ai' || p.label !== 'Unclear') return false;
+  if (!findVagueMatches(p.quote).length) return false;
+  if (p.quote.split(/\s+/).some(isNegationWord)) return false;
+  if (points.some((r) => r.sticky && !r.warning && r.decision === p.decision)) return false;
+  const span = findQuote(clientText, p.quote);
+  if (!span) return false;
+  const inside = (o: Point) => {
+    const s = findQuote(clientText, o.quote);
+    return s && s.start < span.end && span.start < s.end ? s : null;
+  };
+  const vagueSpans = points
+    .filter((o) => o !== p && o.label === 'Unclear' && findVagueMatches(o.quote).length > 0)
+    .map((o) => findQuote(clientText, o.quote))
+    .filter((s): s is NonNullable<typeof s> => !!s && span.start <= s.start && s.end <= span.end);
+  const confirmedSpans = points.filter((o) => o.label === 'Confirmed' && o.decision === p.decision).map(inside).filter((s) => !!s);
+  if (!vagueSpans.length || !confirmedSpans.length) return false;
+  // every vague word in the quote must have its own Unclear point
+  for (const m of findVagueMatches(clientText.slice(span.start, span.end))) {
+    const start = span.start + m.start;
+    const end = span.start + m.end;
+    if (!vagueSpans.some((s) => s.start <= start && end <= s.end)) return false;
+  }
+  // every letter or digit of the quote is covered by a vague Unclear point or a same-decision Confirmed point
+  for (let i = span.start; i < span.end; i++) {
+    if (!/[\p{L}\p{N}]/u.test(clientText[i])) continue;
+    if (![...vagueSpans, ...confirmedSpans].some((s) => s.start <= i && i < s.end)) return false;
+  }
+  return true;
 }
 
 /** Full analysis with the rule engine only. Nothing leaves the browser. */
