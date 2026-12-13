@@ -70,4 +70,22 @@ describe('analyzeWithGemini', () => {
     await analyzeWithGemini(TEXT, { apiKey: 'k', model: 'main-flash', fetchImpl });
     expect(String(fetchImpl.mock.calls[1][0])).toContain('/main-flash:');
   });
+
+  it('moves to the fallback model when the main one is too slow', async () => {
+    const fetchImpl = vi.fn((_url: string | URL | Request, init?: RequestInit) =>
+      String(_url).includes('/slow-flash:')
+        ? new Promise<Response>((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)))
+        : Promise.resolve(reply(valid)),
+    );
+    const r = await analyzeWithGemini(TEXT, { apiKey: 'k', model: 'slow-flash', fallbackModel: 'lite-flash', timeoutMs: 50, fetchImpl: fetchImpl as typeof fetch });
+    expect(r).toMatchObject({ ok: true, model: 'lite-flash' });
+  });
+
+  it('uses low thinking for Flash and minimal for Flash-Lite', async () => {
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => reply(valid));
+    await analyzeWithGemini(TEXT, { apiKey: 'k', model: 'gemini-3.8-flash', fetchImpl: fetchImpl as typeof fetch });
+    await analyzeWithGemini(TEXT, { apiKey: 'k', model: 'gemini-3.5-flash-lite', fetchImpl: fetchImpl as typeof fetch });
+    const levels = fetchImpl.mock.calls.map((c) => JSON.parse(String(c[1]!.body)).generationConfig.thinkingConfig.thinkingLevel);
+    expect(levels).toEqual(['low', 'minimal']);
+  });
 });

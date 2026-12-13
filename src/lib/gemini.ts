@@ -8,8 +8,19 @@ import { GEMINI_RESPONSE_SCHEMA, SYSTEM_PROMPT, buildUserPrompt, parseAiOutput, 
 import { maskContacts, unmask } from './mask.js';
 
 export const DEFAULT_MODEL = 'gemini-3.8-flash';
-/** Used for the retry when the main model is overloaded (HTTP 503 / 429). */
+/** Used for the retry when the main model is overloaded (HTTP 503 / 429) or too slow. */
 export const DEFAULT_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+/** The main model gets this long before the retry moves to the (much faster) fallback model. */
+export const MAIN_TIMEOUT_MS = 15_000;
+export const FALLBACK_TIMEOUT_MS = 25_000;
+
+/**
+ * Quoting and sorting needs little reasoning, and the default thinking made replies take up to a
+ * minute. Flash-Lite accepts "minimal"; 3.x Flash rejects it, so it gets "low".
+ */
+export function thinkingLevelFor(model: string): string {
+  return /lite/i.test(model) ? 'minimal' : 'low';
+}
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 export interface GeminiOptions {
@@ -18,7 +29,9 @@ export interface GeminiOptions {
   /** Model for the retry when the main model is overloaded. */
   fallbackModel?: string;
   fetchImpl?: typeof fetch;
-  /** Per-attempt timeout in ms. */
+  /** Override the thinking level for every attempt. */
+  thinkingLevel?: string;
+  /** Override the per-attempt timeout in ms. */
   timeoutMs?: number;
 }
 
@@ -39,7 +52,7 @@ interface GeminiResponse {
   promptFeedback?: { blockReason?: string };
 }
 
-async function attempt(text: string, model: string, opts: GeminiOptions): Promise<AiPoint[]> {
+async function attempt(text: string, model: string, timeoutMs: number, opts: GeminiOptions): Promise<AiPoint[]> {
   const doFetch = opts.fetchImpl ?? fetch;
   let res: Response;
   try {
@@ -52,12 +65,14 @@ async function attempt(text: string, model: string, opts: GeminiOptions): Promis
         generationConfig: {
           responseMimeType: 'application/json',
           responseJsonSchema: GEMINI_RESPONSE_SCHEMA,
+          thinkingConfig: { thinkingLevel: opts.thinkingLevel || thinkingLevelFor(model) },
         },
       }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
-    throw new AttemptError(`request failed (${e instanceof Error ? e.name : 'error'})`, true);
+    const timedOut = e instanceof Error && e.name === 'TimeoutError';
+    throw new AttemptError(timedOut ? `${model} took too long` : `request failed (${e instanceof Error ? e.name : 'error'})`, true, timedOut);
   }
   if (!res.ok) {
     // 429 and 5xx may pass on a second try; bad key or bad request will not
@@ -87,16 +102,17 @@ async function attempt(text: string, model: string, opts: GeminiOptions): Promis
 }
 
 /**
- * Analyse client text with Gemini. Tries at most twice; when the main model is overloaded the
- * retry uses the fallback model. Never throws.
+ * Analyse client text with Gemini. Tries at most twice; when the main model is overloaded or too
+ * slow the retry uses the fallback model. Never throws.
  */
 export async function analyzeWithGemini(clientText: string, opts: GeminiOptions): Promise<GeminiResult> {
   let model = opts.model || DEFAULT_MODEL;
+  let timeoutMs = opts.timeoutMs ?? MAIN_TIMEOUT_MS;
   const { text, map } = maskContacts(clientText);
   let lastError = 'unknown error';
   for (let i = 0; i < 2; i++) {
     try {
-      const points = await attempt(text, model, opts);
+      const points = await attempt(text, model, timeoutMs, opts);
       const restored = points.map((p) => ({
         ...p,
         statement: unmask(p.statement, map),
@@ -108,7 +124,10 @@ export async function analyzeWithGemini(clientText: string, opts: GeminiOptions)
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
       if (!(e instanceof AttemptError) || !e.retry) break;
-      if (e.overloaded) model = opts.fallbackModel || DEFAULT_FALLBACK_MODEL;
+      if (e.overloaded) {
+        model = opts.fallbackModel || DEFAULT_FALLBACK_MODEL;
+        timeoutMs = opts.timeoutMs ?? FALLBACK_TIMEOUT_MS;
+      }
     }
   }
   return { ok: false, error: lastError };
