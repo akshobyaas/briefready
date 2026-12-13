@@ -37,7 +37,7 @@ The one rule it never breaks: **it doesn't invent requirements.** If the client 
 4. **AI review (serverless function):**
    - `api/analyze.ts` masks phone numbers and email addresses, then sends the client's lines to Google Gemini, clearly marked as data to analyse, not instructions.
    - Gemini returns points in a fixed JSON format (structured output). The reply is validated with Zod and retried once if invalid.
-   - The main model is Gemini 3.5 Flash-Lite, chosen because it answers in a few seconds. If it is overloaded or slow, the retry uses Gemini 3.8 Flash. If both fail, the function returns an error and the app falls back to the rules.
+   - The main model is Gemini 3.5 Flash-Lite, chosen because it answers in a few seconds. If it is overloaded or slow, the retry uses Gemini 3.8 Flash. If both fail, or the AI takes more than 12 seconds in total, the app falls back to the rules.
 5. **Evidence checker (browser):** every AI point must quote the client's words. The check ignores differences in case, spacing, quote marks and emoji.
    - If the quote isn't found, the point is dropped.
    - If a Confirmed quote has a negation word just before it, it becomes Unclear.
