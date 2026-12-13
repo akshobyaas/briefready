@@ -7,10 +7,14 @@
 import { GEMINI_RESPONSE_SCHEMA, SYSTEM_PROMPT, buildUserPrompt, parseAiOutput, type AiPoint } from './aiContract.js';
 import { maskContacts, unmask } from './mask.js';
 
-export const DEFAULT_MODEL = 'gemini-3.8-flash';
+/**
+ * Flash-Lite answers in about 2 s; 3.8 Flash took 15-60 s on the live site (often overloaded), so
+ * Flash-Lite goes first and 3.8 Flash is the retry. Override with GEMINI_MODEL / GEMINI_FALLBACK_MODEL.
+ */
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 /** Used for the retry when the main model is overloaded (HTTP 503 / 429) or too slow. */
-export const DEFAULT_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
-/** The main model gets this long before the retry moves to the (much faster) fallback model. */
+export const DEFAULT_FALLBACK_MODEL = 'gemini-3.8-flash';
+/** The main model gets this long before the retry moves to the fallback model. */
 export const MAIN_TIMEOUT_MS = 15_000;
 export const FALLBACK_TIMEOUT_MS = 25_000;
 
