@@ -11,14 +11,23 @@ import type { Analysis, DecisionState, Point, Question } from './types';
 
 /**
  * Merge verified AI points with rule points. AI points come first. A rule point is skipped only
- * when a point with the same label already contains its quote. Vague-word rule points are always
- * kept unless an Unclear point already covers their quote.
+ * when a point with the same label and decision already contains its quote.
  */
 export function mergePoints(aiPoints: Point[], rulePoints: Point[]): Point[] {
   const merged: Point[] = [...aiPoints];
   for (const rp of rulePoints) {
     const rq = normalize(rp.quote);
-    const dup = merged.some((p) => p.label === rp.label && normalize(p.quote).includes(rq) && (p.decision === rp.decision || rp.label === 'Unclear'));
+    // a rule point is a duplicate when an existing point has the same label and decision and its
+    // quote contains the rule's quote. For Unclear (vague-word) points the existing quote must also be
+    // about as short ("ready next week" covers "next week"), so a vague word the AI folded into a
+    // long sentence is still flagged on its own, with its own reason and question.
+    const rWords = rq.split(' ').length;
+    const dup = merged.some((p) => {
+      if (p.label !== rp.label || p.decision !== rp.decision) return false;
+      const q = normalize(p.quote);
+      if (!q.includes(rq)) return false;
+      return rp.label !== 'Unclear' || q.split(' ').length <= rWords + 2;
+    });
     if (!dup) merged.push(rp);
   }
   return merged.map((p, i) => ({ ...p, id: p.id || `p${i + 1}` }));

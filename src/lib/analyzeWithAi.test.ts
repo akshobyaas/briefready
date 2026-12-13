@@ -51,4 +51,17 @@ describe('analyzeWithAi', () => {
     expect(status(3)).not.toBe('missing');
     expect(analysis.ready).toBe(false);
   });
+
+  it('still flags vague words the AI folded into a longer quote (live example 2)', () => {
+    const { analysis } = analyzeWithAi(ex(2), [
+      ai('Unclear', 1, 'simple website like Amazon for my clothing business', 'A simple website like Amazon'),
+      ai('Unclear', 5, 'affordable'),
+      ai('Unclear', 4, 'ready next week'),
+    ]);
+    const unclear = analysis.points.filter((p) => p.label === 'Unclear').map((p) => p.quote.toLowerCase());
+    expect(unclear).toEqual(expect.arrayContaining(['simple', 'like amazon', 'affordable']));
+    // the same vague word on the same decision is not shown twice
+    expect(unclear.filter((q) => q === 'affordable')).toHaveLength(1);
+    expect(unclear).not.toContain('next week');
+  });
 });
