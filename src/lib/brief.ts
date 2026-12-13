@@ -37,10 +37,17 @@ export interface Brief {
 }
 
 const PREFIX_RE = /^(?:budget|deadline|pages|design|domain|languages):\s*/i;
+// AI statements are sentences that often repeat the field name: "Deadline is in 2 weeks."
+const SUBJECT_RE = /^(?:the\s+)?(?:project\s+|launch\s+|go-live\s+)?(?:budget|deadline|launch date|go-live date)\s+(?:is|will be)\s+/i;
 
-/** The point's statement without the "Budget: " style prefix used on the Review screen. */
-function fieldText(p: Point): string {
-  return p.statement.replace(PREFIX_RE, '').trim();
+/**
+ * The point's statement as a brief value: without the "Budget: " style prefix used on the Review
+ * screen, without a repeated field name ("Deadline is ..."), and without a final full stop.
+ */
+export function fieldText(p: Pick<Point, 'statement'>): string {
+  const base = p.statement.trim().replace(PREFIX_RE, '').replace(/\.$/, '').trim();
+  const t = base.replace(SUBJECT_RE, '');
+  return t === base ? t : t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 function uniq(values: string[]): string[] {
@@ -97,14 +104,14 @@ export function buildBrief(analysis: Analysis): Brief {
       key: 'fother',
       decision: 'other',
       label: 'Other details',
-      value: uniq(other.map((p) => p.statement)).join('; '),
+      value: uniq(other.map(fieldText)).join('; '),
       pointIds: other.map((p) => p.id),
     });
   }
 
   const notIncluded = analysis.points
     .filter((p) => p.label === 'Excluded')
-    .map((p, n) => ({ id: `x${n + 1}`, text: p.statement, included: true, pointIds: [p.id] }));
+    .map((p, n) => ({ id: `x${n + 1}`, text: fieldText(p), included: true, pointIds: [p.id] }));
 
   const questions = analysis.questions.slice(0, 5).map((q, n) => ({ id: `q${n + 1}`, text: q.text, included: true, pointIds: [] }));
 

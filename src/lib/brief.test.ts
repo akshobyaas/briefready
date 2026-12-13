@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeRulesOnly } from './analyze';
-import { buildBrief, CLOSING_LINE, formatBrief, TBC, type Brief } from './brief';
+import { buildBrief, CLOSING_LINE, fieldText, formatBrief, TBC, type Brief } from './brief';
 import { EXAMPLES } from './examples';
 import { clientLines, guessClient, looksLikeThread, parseThread } from './threadCleanup';
 
@@ -123,5 +123,15 @@ describe('formatBrief', () => {
   it('leaves out the closing line when there are no questions', () => {
     const out = formatBrief({ ...b, questions: [] }, 'whatsapp');
     expect(out).not.toMatch(/Please reply OK/);
+  });
+});
+
+describe('fieldText', () => {
+  it('turns AI sentences into short brief values', () => {
+    expect(fieldText({ statement: 'Deadline is in 2 weeks.' })).toBe('In 2 weeks');
+    expect(fieldText({ statement: 'The budget is ₹18,000.' })).toBe('₹18,000');
+    expect(fieldText({ statement: 'Budget: ₹18,000' })).toBe('₹18,000');
+    expect(fieldText({ statement: 'Website is for yoga classes.' })).toBe('Website is for yoga classes');
+    expect(fieldText({ statement: 'Dr. Rao gives final approval' })).toBe('Dr. Rao gives final approval');
   });
 });
