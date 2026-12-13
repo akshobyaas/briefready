@@ -70,11 +70,13 @@ Match whole words/phrases, case-insensitive. Each match becomes an Unclear point
 | Look and feel | modern, clean, simple, sleek, premium, attractive, nice, cool, professional, stylish | Means different things to each person. Ask for example sites they like. |
 | Comparison | like Amazon, like Flipkart, like Swiggy, like Zomato, similar to, same as | Big apps have hundreds of features. Ask which parts they actually need. |
 | Money | affordable, cheap, low budget, reasonable, budget kammi, not too costly | No number. Ask for a budget range. |
-| Size | small, basic, few pages, some pages, a lot of, many, about, around, approximately | No exact count. Ask for the number. |
+| Size | small, basic, big, few pages, some pages, a lot of, many, about, around, approximately | No exact count. Ask for the number. |
 | Quality | user-friendly, easy to use, fast loading, responsive, secure, SEO friendly | Can't be checked as written. Ask what "done" looks like for it. |
 | Scope hints | etc, and so on, everything, all features, full, complete, maybe, later | Leaves the list open. Ask what is in and what is out for now. |
 
 A phrase inside a longer matched phrase is flagged once ("next week" inside "by next week").
+
+"small", "basic" and "big" are vague only when they describe the project (website, site, app, page(s), screens, store, shop, portfolio, catalogue), not other nouns: "small website" is vague, "small gym" and "small business website" are not. "about", "around" and "approximately" are vague only before a number ("about 200 products").
 
 ## Decision checklist (12 items)
 
