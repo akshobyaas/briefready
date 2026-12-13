@@ -7,7 +7,7 @@ import { CHECKLIST, getItem, isCovered, mentionedQuestion, saysNotSettled } from
 import { verifyPoints } from './evidence';
 import { findQuote, normalize } from './normalize';
 import { isNegationWord } from './negation';
-import { budgetQuestion, runRules } from './ruleEngine';
+import { amountCount, budgetQuestion, runRules } from './ruleEngine';
 import { findVagueMatches } from './vagueWords';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
@@ -158,9 +158,11 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   for (const k of kept) {
     // budgets are in ₹: never ask about currency, and ask about a stated figure the same way the rules do
     const p = { ...k };
-    if (p.label === 'Unclear' && (p.decision === 5 || /currenc|\b(?:usd|eur|dollars?|euros?)\b/i.test(p.question ?? ''))) {
-      p.question = p.decision === 5 ? budgetQuestion(p.quote) : typeof p.decision === 'number' ? getItem(p.decision).question : undefined;
-    }
+    const aboutCurrency = /currenc|\b(?:usd|eur|dollars?|euros?)\b/i.test(p.question ?? '');
+    // replace the AI's question when it asks about currency, or when the quote has one figure (a range
+    // counts once); with two figures ("40-50k but my partner says 30k max") the AI's own question is kept
+    if (p.label === 'Unclear' && p.decision === 5 && (aboutCurrency || amountCount(p.quote) <= 1)) p.question = budgetQuestion(p.quote);
+    else if (p.label === 'Unclear' && aboutCurrency) p.question = typeof p.decision === 'number' ? getItem(p.decision).question : undefined;
     const q = normalize(p.quote);
     // quoting ignored instructions, or "budget not discussed" (that decision stays Missing), or an
     // "Excluded" point that only says something is not there yet ("We don't have a logo yet"): that is

@@ -45,7 +45,7 @@ const NUM_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten';
 const INJECTION_RE = /\b(?:ignore|disregard|forget)\b.{0,40}\b(?:instructions?|prompts?|rules)\b|\bmark\s+(?:everything|all|it all)\b|\byou are now\b|\bsystem prompt\b|\bact as an?\b/i;
 
 const PROJECT_RE = wb(
-  `(?:(online|e-?commerce|mobile|web|android|ios|business|personal|portfolio|wordpress|shopify|new)\\s+)?(landing page|(?:single|one)[\\s-]page(?:\\s+(?:website|site))?|event\\s+page|website|web site|web app|app|site|portfolio|catalogue|catalog|store|shop)`,
+  `(?:(online|e-?commerce|mobile|web|android|ios|business|personal|portfolio|wordpress|shopify|new)\\s+)?(landing page|(?:single|one)[\\s-]page(?:\\s+(?:website|site))?|event\\s+page|website|web site|web app|application(?!\\s+form)|app|site|portfolio|catalogue|catalog|store|shop)`,
 );
 const PURPOSE_STOP = new Set([
   'with', 'by', 'before', 'on', 'in', 'within', 'that', 'which', 'so', 'but', 'where', 'also', 'please', 'to',
@@ -139,6 +139,8 @@ const LANGS = 'english|kannada|hindi|tamil|telugu|malayalam|marathi|bengali|guja
 const LANG_RE = wb(`(?:${LANGS})(?:(?:\\s*,\\s*|\\s+and\\s+|\\s*&\\s*)(?:${LANGS}))*`);
 
 const HEDGE_RE = wb('maybe|later|perhaps|if\\s+possible|optional|might');
+/** A question that is really a request: "Can you make a website for my shop?", "Please could you...". */
+const REQUEST_START_RE = /^(?:(?:hi|hello|hey|sir|madam|ma'am|bro)[\s,!.]+)*(?:please\s+)?(?:can|could|will|would)\s+(?:you|u)\b|^please\b/i;
 /** Common Kannada / Hindi words in mixed-language requests. Clauses with them keep the short English quote, so these words are never part of a Confirmed fact. */
 const NON_ENGLISH_RE = wb(
   'namma|nanna|ondu|beku|bekku|maadi|madi|irli|idhe|ide|ge|alli|mujhe|muje|chahiye|chaiye|ke|liye|ka|ki|hai|hain|hona|hoga|apne|apna|apni|mera|meri|mere|hamara|hamare|hamari|aur|bhi|wala|wali|karo|kar|dena|dedo|chahte|chahta|chahti',
@@ -195,8 +197,17 @@ export function budgetQuestion(quote: string): string {
   return `Is ${figure} a firm limit, or can it go higher?`;
 }
 
-/** Words that make a stated budget soft: "40-50k, flexible". */
-const BUDGET_SOFT_RE = wb('flexible|negotiable|approx|approximately|roughly|around|about|or so|give or take');
+/** Words that make a stated budget soft: "40-50k, flexible", "15k or more", "minimum 20k", "20k+". */
+const BUDGET_SOFT_RE = wb(
+  'flexible|negotiable|not\\s+fixed|can\\s+(?:stretch|increase|go\\s+(?:up|higher))|or\\s+(?:more|above|so)|and\\s+above|to\\s+start(?:\\s+with)?|give\\s+or\\s+take|minimum|at\\s+least|starting\\s+(?:from|at)',
+);
+/** "about", "around"... make a budget soft only at the end of its phrase ("30k, approx."), not before another thing ("about 4 pages"). */
+const BUDGET_APPROX_END = /^(?:approx(?:imately)?\.?|roughly|around|about)(?=\s*(?:[.,;!?)]|$))/i;
+
+/** How many separate amounts (a range counts once) the quote has: "40-50k but 30k max" has 2. */
+export function amountCount(q: string): number {
+  return [...q.matchAll(new RegExp(AMOUNT_RE.source, 'giu'))].length;
+}
 
 function questionForVague(v: VagueMatch, decision: DecisionRef): string {
   const q = v.quote;
@@ -394,14 +405,41 @@ function detectBudget(text: string, clause: Piece, sentence: Piece): Raw[] {
     const bw = BUDGET_WORD_RE.exec(before);
     const qStart = bw && wordCount(before.slice(bw.index)) <= 5 ? clause.start + bw.index : start;
     const raw: Raw = { kind: 'budget', decision: 5, start: qStart, end, clause, statement: '' };
-    // "Budget 40-50k, flexible": a soft word right after the amount (same sentence) keeps it open
-    const after = /^[\s,]*(?:(?:but|and|is|it's|its|it is|quite|very|a bit|bit|little|somewhat)\s+)*/i.exec(text.slice(end, sentence.end))![0];
-    const soft = new RegExp(`^${BUDGET_SOFT_RE.source}`, 'iu').exec(text.slice(end + after.length, sentence.end));
-    if (soft) {
-      raw.end = end + after.length + soft[0].length;
+    // "Budget 40-50k, flexible", "15k or more", "minimum 20k", "20k+": a soft word near the amount
+    // (same sentence, before the next amount) keeps it open
+    const rest = text.slice(end, sentence.end);
+    const nextAmount = new RegExp(AMOUNT_RE.source, 'giu').exec(rest);
+    // up to the next amount, and at most about 8 words
+    const near = rest.slice(0, Math.min(nextAmount ? nextAmount.index : rest.length, 60));
+    const lead = /^[\s,]*(?:(?:but|and|is|it's|its|it\s+is|quite|very|a\s+bit|bit|little|somewhat|max|maximum)[\s,]+)*/i.exec(rest)![0];
+    let softStart = -1;
+    let softEnd = -1;
+    if (rest.startsWith('+')) {
+      softStart = end;
+      softEnd = end + 1;
+    } else {
+      const approx = BUDGET_APPROX_END.exec(rest.slice(lead.length));
+      const strong = new RegExp(BUDGET_SOFT_RE.source, 'iu').exec(near);
+      if (approx) {
+        softStart = end + lead.length;
+        softEnd = softStart + approx[0].replace(/\.$/, '').length;
+      } else if (strong) {
+        softStart = end + strong.index;
+        softEnd = softStart + strong[0].length;
+      }
+    }
+    // before the amount, inside the clause: "minimum 20k", "at least ₹20,000"
+    const beforeSoft = new RegExp(`(?:${BUDGET_SOFT_RE.source})\\s*$`, 'iu').exec(text.slice(clause.start, start));
+    if (softStart < 0 && beforeSoft) {
+      softStart = clause.start + beforeSoft.index;
+      softEnd = start;
+    }
+    if (softStart >= 0) {
+      raw.start = Math.min(raw.start, softStart);
+      raw.end = Math.max(end, softEnd);
       const amount = text.slice(start, end);
-      raw.statement = `Budget: ${amount} (client says it is ${soft[0].toLowerCase()})`;
-      raw.fixed = { label: 'Unclear', reason: 'A budget range is given, but the client says it is not fixed.', question: budgetQuestion(amount) };
+      raw.statement = `Budget: ${amount} (not a firm figure)`;
+      raw.fixed = { label: 'Unclear', reason: 'The client gives a figure but says it is not fixed.', question: budgetQuestion(amount) };
     }
     return raw;
   });
@@ -598,6 +636,34 @@ export function runRules(clientText: string): RuleResult {
     }
   }
 
+  // a fact inside a question is not a requirement ("Is online booking possible?", "Do I need a website or
+  // is Instagram enough?"); a polite request ("Can you make a website for my shop?") still is
+  for (const r of resolved) {
+    if (r.p.label !== 'Confirmed') continue;
+    const sentence = sentences.find((sn) => sn.start <= r.start && r.end <= sn.end);
+    if (!sentence || !/\?\s*$/.test(sentence.text) || REQUEST_START_RE.test(sentence.text)) continue;
+    r.p.label = 'Unclear';
+    r.p.reason = 'Asked as a question, not stated as a requirement.';
+    r.p.question = `You asked "${sentence.text.trim()}" Should this be part of the project?`;
+  }
+
+  // two options for what is being built ("a website or an app"): the client has not decided
+  for (const r of resolved) {
+    if (r.p.label !== 'Confirmed' || r.raw.kind !== 'project') continue;
+    const options = matchesIn(text, r.raw.clause, PROJECT_RE);
+    const pair = options.findIndex((o, i) => i > 0 && /(?<![\p{L}])or(?![\p{L}])/iu.test(text.slice(options[i - 1].end, o.start)));
+    if (pair < 1) continue;
+    const a = options[pair - 1];
+    const b = options[pair];
+    r.start = Math.min(r.start, a.start);
+    r.end = Math.max(r.end, b.end);
+    r.p.label = 'Unclear';
+    r.p.quote = text.slice(r.start, r.end);
+    r.p.statement = `Not decided: ${text.slice(a.start, a.end)} or ${text.slice(b.start, b.end)}`;
+    r.p.reason = 'The client names two options for what to build.';
+    r.p.question = `Which do you need: ${text.slice(a.start, a.end)} or ${text.slice(b.start, b.end)}? Or both?`;
+  }
+
   // whole clause as quote and statement ("Add online table booking", "redesign our existing restaurant
   // website") when a short clause, or the part of it between "and"s, states exactly one feature or the
   // project and nothing else
@@ -624,6 +690,8 @@ export function runRules(clientText: string): RuleResult {
       const quote = text.slice(start, cand.end);
       if (wordCount(quote) > 12 || wordCount(quote) < wordCount(r.p.quote) + 2) continue;
       if (quote.split(/\s+/).some(isNegationWord) || negationAfter(text.slice(cand.end)) !== null) continue;
+      // "call me or WhatsApp me": an either/or keeps the short quote
+      if (/(?<![\p{L}])or(?![\p{L}])/iu.test(quote)) continue;
       if (matchesIn(text, { text: quote, ...span }, NON_ENGLISH_RE).length) continue;
       if (vagueAll.some((v) => overlaps(v, span)) || matchesIn(text, { text: quote, ...span }, HEDGE_RE).length) continue;
       if (resolved.some((o) => o !== r && overlaps({ start: o.start, end: o.end }, span))) continue;

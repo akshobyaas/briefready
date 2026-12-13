@@ -77,10 +77,11 @@ export const VAGUE_GROUPS: VagueGroup[] = [
 /** Size words that are vague only when they describe the project ("small website"), not other nouns ("small gym"). */
 const PROJECT_SIZE_WORDS = new Set(['small', 'basic', 'big']);
 const PROJECT_AFTER =
-  /^\s+(?:(?:and|,)\s+[\p{L}-]+\s+)?(?:(?:simple|modern|online|e-?commerce|mobile|web|new|static|business|one|single|\d+)[\s-]+)?(?:website|web\s+site|site|web\s+app|app|landing\s+page|pages?|screens?|store|shop|portfolio|catalogue|catalog|project|blog)(?![\p{L}])/iu;
+  /^\s+(?:(?:and|,)\s+[\p{L}-]+\s+)?(?:(?:simple|modern|online|e-?commerce|mobile|web|new|static|one|single|\d+)[\s-]+)?(?:website|web\s+site|site|web\s+app|app|landing\s+page|pages?|screens?|store|shop|portfolio|catalogue|catalog|project|blog)(?![\p{L}])/iu;
 /** "same as our old site": the comparison quote runs on to what is compared, up to 5 words. */
 const COMPARE_PHRASES = new Set(['same as', 'similar to']);
-const COMPARE_OBJECT = /^\s+(?:[\p{L}\p{N}'’.-]+\s+){0,4}?[\p{L}\p{N}'’.-]*?(?:site|website|app|store|shop|page|one|design)(?![\p{L}])|^\s+[\p{L}\p{N}'’.-]+(?:\s+[\p{L}\p{N}'’.-]+)?/iu;
+// spaces and tabs only (never a newline) and no full stops, so the quote never runs into the next sentence or line
+const COMPARE_OBJECT = /^[ \t]+(?:[\p{L}\p{N}'’-]+[ \t]+){0,4}?[\p{L}\p{N}'’-]*?(?:site|website|app|store|shop|page|one|design)(?![\p{L}\p{N}])|^[ \t]+[\p{L}\p{N}'’-]+(?:[ \t]+[\p{L}\p{N}'’-]+)?/iu;
 const COMPARE_STOP = /\s+(?:but|with|and|so|because|except|plus)(?![\p{L}])[\s\S]*$/iu;
 
 /** Words that only count as vague when a number follows ("about 200", "around 15k"). */

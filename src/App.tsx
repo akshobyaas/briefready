@@ -39,7 +39,14 @@ export default function App() {
   const [result, setResult] = useState<Result | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
   /** True once the user has changed anything in the brief (re-reviewing would lose it). */
-  const [briefEdited, setBriefEdited] = useState(false);
+  const [briefEdited, setBriefEditedState] = useState(false);
+  /** Latest value of briefEdited, readable after an await (edits can happen while the AI review runs). */
+  const briefEditedRef = useRef(false);
+  const setBriefEdited = (v: boolean) => {
+    briefEditedRef.current = v;
+    setBriefEditedState(v);
+  };
+  const LOSE_EDITS = 'The brief was edited while the AI review was running. Replace it with the new review? Your edits to the brief will be lost.';
   const [screen, setScreen] = useState<Screen>('paste');
   const [activeIds, setActiveIds] = useState<string[]>([]);
   /** True while the AI review is running. */
@@ -98,10 +105,14 @@ export default function App() {
 
   /** "Try AI review again": re-runs only the AI step on the same client words. */
   const retryAi = async () => {
-    if (!result || busy) return;
+    // Private mode: nothing may leave the browser, so no AI call at all
+    if (!result || busy || privateMode) return;
     if (briefEdited && !window.confirm('Try the AI review again? The brief will be rebuilt from the new review, and your edits to the brief will be lost.')) return;
+    const editedBefore = briefEditedRef.current;
     const out = await aiReview(result.evidence);
     if (!out) return;
+    // edits made while waiting are not replaced without asking
+    if (!editedBefore && briefEditedRef.current && !window.confirm(LOSE_EDITS)) return;
     setResult({ ...result, analysis: out.analysis, notices: withIgnoredNotice(out.analysis, out.notices) });
     setBrief(buildBrief(out.analysis));
     setBriefEdited(false);
@@ -137,8 +148,10 @@ export default function App() {
       // rules only: no network call at all
       out = { analysis: analyzeRulesOnly(evidence), notices: [{ text: 'Private mode: results come from the built-in rules only. Nothing left your browser.' }] };
     } else {
+      const editedBefore = briefEditedRef.current;
       out = await aiReview(evidence);
       if (!out) return; // a newer review started
+      if (!editedBefore && briefEditedRef.current && !window.confirm(LOSE_EDITS)) return;
     }
     const { analysis } = out;
     const notices = withIgnoredNotice(analysis, out.notices);
@@ -220,7 +233,7 @@ export default function App() {
                 activeIds={activeIds}
                 onActivate={setActiveIds}
                 onOpenBrief={() => go('brief')}
-                onRetryAi={retryAi}
+                onRetryAi={privateMode ? undefined : retryAi}
                 busy={busy}
               />
             </div>

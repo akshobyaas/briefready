@@ -75,12 +75,12 @@ const w = (alts: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts})(?![\\p{L}
  * ("home bakery", "before ordering") only count with the context that makes them about the decision.
  */
 export const COVERAGE: Record<number, RegExp[]> = {
-  1: [w('website|web site|site|app|apps|web app|mobile app|landing page|(?:single|one)[\\s-]page|event page|portfolio|catalogue|catalog|(?:online|e-?commerce|web)\\s+(?:store|shop)')],
+  1: [w('website|web site|site|app|apps|web app|mobile app|(?:mobile|web|android|ios)\\s+application|application(?!\\s+form)|landing page|(?:single|one)[\\s-]page|event page|portfolio|catalogue|catalog|(?:online|e-?commerce|web)\\s+(?:store|shop)')],
   2: [w('pages?|screens?|home ?page|about (?:us|page)|contact (?:us|page)|gallery|menu')],
   3: [
     w('forms?|booking|bookings|book|payments?|pay|login|log in|sign in|accounts?|cart|checkout|orders?|ordering|gallery|blog|chat|map|enquiry|enquiries|inquiry|whatsapp|tracking|admin'),
     // things the client's customers do on the site are features: memberships, fees, class timings
-    w('members?|memberships?|fees?|subscriptions?|timings?|schedules?|timetables?|registration|register|sign up|signup'),
+    w('memberships?|member\\s+(?:login|area|portal|registration|cards?)|members\\s+(?:can|should|to|must)|for\\s+(?:our\\s+)?members|fees?|subscriptions?|(?:class|batch|course|event|bus)\\s+(?:timings?|schedules?|timetables?)|timetables?|registration\\s+(?:form|page)|register\\s+(?:online|for)|sign\\s?up'),
   ],
   4: [
     w(`${MONTHS_NOT_MAY}|${WEEKDAYS}|deadline|launch|live|weeks?|months?|days?|tomorrow|today`),
@@ -131,11 +131,15 @@ export function isCovered(itemId: number, text: string): boolean {
   return coveringKeyword(itemId, text) !== null;
 }
 
+/** The client has no logo yet, or wants one made ("We don't have a logo yet", "need a new logo"). */
+const LOGO_NEEDED_RE =
+  /(?:(?:don'?t|do\s+not|dont|doesn'?t|does\s+not)\s+have\s+(?:a\s+|any\s+)?logo|(?:no|without\s+(?:a\s+)?)\s*logo|need\s+(?:a\s+)?(?:new\s+)?logo|(?:design|create|make)\s+(?:a\s+|our\s+|the\s+|my\s+)?(?:new\s+)?logo|logo\s+(?:design|needed|required|is\s+not\s+ready))(?![\p{L}])/iu;
+
 /**
  * Question for a decision the client mentioned but did not settle. Usually the item's own question;
  * a few keywords get a more specific one ("We don't have a logo yet").
  */
 export function mentionedQuestion(itemId: number, text: string): string {
-  if (itemId === 6 && /(?<![\p{L}])logo(?![\p{L}])/iu.test(text)) return 'Who will design the logo, and is it part of this project?';
+  if (itemId === 6 && LOGO_NEEDED_RE.test(text)) return 'Who will design the logo, and is it part of this project?';
   return getItem(itemId).question;
 }
