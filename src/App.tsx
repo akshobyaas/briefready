@@ -9,7 +9,9 @@ import { analyzeRulesOnly, analyzeWithAi } from './lib/analyze';
 import { buildBrief, formatFollowUp, mergeBrief, NO_EDITS, snapshotQuestions, trackEdits, type Brief } from './lib/brief';
 import { checkInput } from './lib/inputCheck';
 import { combine, toMessage, type Choice, type Message } from './lib/project';
+import { finishLines, finishShare, type FinishLine } from './lib/finishLines';
 import { analyzeReply, MAX_REPLIES } from './lib/reply';
+import { computeScore } from './lib/score';
 import { clearState, loadState, saveState, type SavedProject } from './lib/storage';
 import { clientLines, guessClient, looksLikeThread, parseThread } from './lib/threadCleanup';
 import type { Analysis, Notice } from './lib/types';
@@ -72,6 +74,15 @@ export default function App() {
   const choicesKey = project?.choices;
   const view = useMemo(() => (messagesKey ? combine(messagesKey, choicesKey) : null), [messagesKey, choicesKey]);
   const stale = project !== null && project.messages[0].input !== text;
+  const finish = useMemo(() => (view ? finishLines(view.analysis.points) : []), [view]);
+  const score = useMemo(() => (view ? computeScore(view.analysis, finishShare(finish)) : null), [view, finish]);
+  // the score before the latest reply, to show the change ("48 → 81")
+  const previousScore = useMemo(() => {
+    if (!messagesKey || messagesKey.length < 2) return null;
+    const before = combine(messagesKey.slice(0, -1), choicesKey);
+    return computeScore(before.analysis, finishShare(finishLines(before.analysis.points))).total;
+  }, [messagesKey, choicesKey]);
+  const includeFinish = project?.includeFinish ?? score?.ready ?? false;
 
   const go = (s: Screen) => {
     setScreen(s);
@@ -194,7 +205,7 @@ export default function App() {
       return false;
     }
     setReplyError(null);
-    const sent = p.sent ?? snapshotQuestions(p.brief);
+    const sent = p.sent ?? snapshotQuestions(p.brief, includeFinish ? finish : []);
     const notices: Notice[] = [];
     let aiPoints = null;
     if (privateMode) {
@@ -225,13 +236,14 @@ export default function App() {
   const onBriefChange = (b: Brief) => setProject((cur) => (cur ? { ...cur, brief: b, edits: trackEdits(cur.edits, cur.brief, b) } : cur));
 
   /** The questions were copied: keep exactly what was sent, so numbered replies match it. */
-  const onCopied = () => setProject((cur) => (cur ? { ...cur, sent: snapshotQuestions(cur.brief) } : cur));
+  const onCopied = (finishSent: FinishLine[]) => setProject((cur) => (cur ? { ...cur, sent: snapshotQuestions(cur.brief, finishSent) } : cur));
 
   const copyFollowUp = async () => {
     const p = projectRef.current;
     if (!p) return;
-    const ok = await copyText(formatFollowUp(p.brief, 'whatsapp'));
-    if (ok) onCopied();
+    const sentFinish = includeFinish ? finish : [];
+    const ok = await copyText(formatFollowUp(p.brief, 'whatsapp', sentFinish));
+    if (ok) onCopied(sentFinish);
     setFollowToast(ok ? 'Follow-up copied' : 'Could not copy. Open the brief and copy from there.');
     window.setTimeout(() => setFollowToast(null), 2500);
   };
@@ -341,7 +353,7 @@ export default function App() {
             onReview={review}
           />
         </div>
-        {project && view && (
+        {project && view && score && (
           <>
             <div className="col col-review">
               {staleNote}
@@ -370,6 +382,8 @@ export default function App() {
                 }
                 onCopyFollowUp={project.messages.length > 1 ? copyFollowUp : undefined}
                 copyStatus={followToast}
+                score={score}
+                previousScore={previousScore}
               />
             </div>
             <div className="col col-brief">
@@ -384,6 +398,10 @@ export default function App() {
                 onCopied={onCopied}
                 onAddReply={openReply}
                 busy={busy !== null}
+                finish={finish}
+                includeFinish={includeFinish}
+                onIncludeFinish={(v) => setProject((cur) => (cur ? { ...cur, includeFinish: v } : cur))}
+                ready={score.ready}
               />
             </div>
           </>

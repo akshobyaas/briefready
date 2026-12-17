@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { getItem } from '../lib/checklist';
 import { messageLabel, type Choice, type Conflict, type ProjectView } from '../lib/project';
 import type { DecisionStatus, Label, Notice, Point } from '../lib/types';
+import type { Score } from '../lib/score';
 import MessagesPanel, { type MessageText } from './MessagesPanel';
+import ScorePanel from './ScorePanel';
 
 export type { Notice } from '../lib/types';
 
@@ -24,6 +26,9 @@ interface Props {
   /** Copies the follow-up (only shown once there is a reply). */
   onCopyFollowUp?: () => void;
   copyStatus?: string | null;
+  score: Score;
+  /** Score before the latest reply (null before any reply). */
+  previousScore: number | null;
 }
 
 const SECTIONS: { label: Label; title: string; empty: string; help: string }[] = [
@@ -41,6 +46,7 @@ const STATUS_TEXT: Record<DecisionStatus, string> = {
 };
 
 function decisionName(p: Point): string {
+  if (p.finish) return 'Finish line';
   return typeof p.decision === 'number' ? getItem(p.decision).short : 'Other';
 }
 
@@ -51,10 +57,11 @@ function SourceBadge({ p }: { p: Point }) {
 }
 
 export default function ReviewScreen(props: Props) {
-  const { view, messages, notices, activeIds, onActivate, onOpenBrief, onRetryAi, busy = false, onChoose, replyPanel, onOpenReply, onCopyFollowUp, copyStatus } = props;
+  const { view, messages, notices, activeIds, onActivate, onOpenBrief, onRetryAi, busy = false, onChoose, replyPanel, onOpenReply, onCopyFollowUp, copyStatus, score, previousScore } = props;
   const { analysis } = view;
   const replies = messages.length - 1;
-  const openBlockers = analysis.decisions.filter((d) => d.item.blocker && d.status !== 'settled');
+  const askFirst = score.askFirst;
+  const askQuestion = askFirst ? (analysis.questions.find((q) => q.decision === askFirst.id)?.text ?? getItem(askFirst.id).question) : null;
   const latest = view.changes[view.changes.length - 1];
 
   const pointCard = (p: Point) => {
@@ -124,36 +131,7 @@ export default function ReviewScreen(props: Props) {
         </ol>
       )}
 
-      <div className={`readiness ${analysis.ready ? 'ready' : 'not-ready'}`} role="status">
-        <h1 id="review-title" className="readiness-title" tabIndex={-1}>
-          {analysis.ready ? 'Ready to quote' : 'Not ready to quote'}
-        </h1>
-        <p className="readiness-count">
-          <strong>{analysis.settledCount} of 12</strong> decisions settled
-        </p>
-        <div
-          className="meter"
-          role="img"
-          aria-label={(['settled', 'unclear', 'mentioned', 'missing', 'changed'] as DecisionStatus[])
-            .map((s) => `${analysis.decisions.filter((d) => d.status === s).length} ${STATUS_TEXT[s].toLowerCase()}`)
-            .join(', ')}
-        >
-          {analysis.decisions.map((d) => (
-            <span
-              key={d.item.id}
-              className={`meter-cell meter-${d.status}${d.item.blocker ? ' meter-blocker' : ''}`}
-              title={`${d.item.id}. ${d.item.title}: ${STATUS_TEXT[d.status]}`}
-            />
-          ))}
-        </div>
-        <div className="meter-caption" aria-hidden="true">
-          <span>Blockers</span>
-          <span>Other decisions</span>
-        </div>
-        {!analysis.ready && openBlockers.length > 0 && (
-          <p className="readiness-detail">Still open: {openBlockers.map((d) => d.item.short).join(', ')}</p>
-        )}
-      </div>
+      <ScorePanel score={score} settledCount={analysis.settledCount} previous={previousScore} askQuestion={askQuestion} />
 
       {notices.map((n) =>
         n.retry && onRetryAi ? (

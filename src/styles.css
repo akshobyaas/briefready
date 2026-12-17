@@ -1629,3 +1629,186 @@ button.point-active:hover {
   position: static;
   box-shadow: none;
 }
+
+/* Round 3: score, impact, finish lines -------------------------------------- */
+
+.readiness-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.score {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  cursor: pointer;
+  text-align: right;
+}
+
+.score:hover {
+  border-color: var(--pen);
+}
+
+.score-num {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.score-prev {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--graphite);
+}
+
+.score-of {
+  font-size: var(--fs-xs);
+  color: var(--graphite);
+}
+
+.score-how {
+  font-size: var(--fs-xs);
+  color: var(--pen);
+  text-decoration: underline;
+}
+
+.impact {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.impact-row {
+  display: grid;
+  grid-template-columns: 70px 1fr 42px;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}
+
+.impact-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--desk);
+  overflow: hidden;
+}
+
+.impact-fill {
+  display: block;
+  height: 100%;
+  background: var(--pen);
+  border-radius: 999px;
+}
+
+.impact-value {
+  text-align: right;
+  color: var(--graphite);
+}
+
+.score-detail {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.score-detail table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.score-detail th,
+.score-detail td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+.score-detail th:nth-child(n + 2),
+.score-detail td:nth-child(2),
+.score-detail td:nth-child(4) {
+  text-align: right;
+}
+
+.score-detail .row-settled td:nth-child(3) {
+  color: var(--confirmed);
+}
+
+.score-detail .row-missing td:nth-child(3),
+.score-detail .row-changed td:nth-child(3) {
+  color: var(--missing);
+}
+
+.ask-first {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  border: 1px solid var(--pen);
+}
+
+.ask-first-label {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--pen-dark);
+}
+
+.ask-first-q {
+  margin: 4px 0 0;
+}
+
+.finish-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.finish-btn {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--unclear-mark);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.finish-confirmed .finish-btn {
+  border-left-color: var(--confirmed);
+}
+
+.finish-q {
+  font-size: var(--fs-sm);
+  color: var(--graphite);
+}
+
+.tag-confirmed {
+  background: var(--confirmed-bg);
+  color: var(--confirmed);
+}
+
+.check-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.check-label input {
+  margin-top: 3px;
+}

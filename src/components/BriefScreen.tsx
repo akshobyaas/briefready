@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react';
 import { copyText } from '../copy';
 import { CLOSING_LINE, formatBrief, formatFollowUp, TBC, type Brief, type BriefItem, type CopyFormat } from '../lib/brief';
+import type { FinishLine } from '../lib/finishLines';
 import { messageLabel } from '../lib/project';
 import type { Point } from '../lib/types';
 import MessagesPanel, { type MessageText } from './MessagesPanel';
@@ -13,8 +14,14 @@ interface Props {
   messages: MessageText[];
   activeIds: string[];
   onActivate: (ids: string[]) => void;
-  /** Called after a successful copy that includes the questions (keeps the snapshot for numbered replies). */
-  onCopied: () => void;
+  /** Called after a successful copy that includes questions (keeps the snapshot for numbered replies). */
+  onCopied: (finishSent: FinishLine[]) => void;
+  finish: FinishLine[];
+  /** Include the open finish lines in copied messages. */
+  includeFinish: boolean;
+  onIncludeFinish: (value: boolean) => void;
+  /** Every blocker is settled (finish lines are then included by default). */
+  ready: boolean;
   onAddReply: () => void;
   busy: boolean;
 }
@@ -49,7 +56,7 @@ function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 let nextId = 1;
 const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
-export default function BriefScreen({ brief, onChange, points, messages, activeIds, onActivate, onCopied, onAddReply, busy }: Props) {
+export default function BriefScreen({ brief, onChange, points, messages, activeIds, onActivate, onCopied, onAddReply, busy, finish, includeFinish, onIncludeFinish, ready }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -73,9 +80,10 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
     if (copying) return;
     setCopying(true);
     try {
-      const text = what === 'followup' ? formatFollowUp(brief, 'whatsapp') : formatBrief(brief, what);
+      const sentFinish = includeFinish ? finish : finish.filter((f) => f.status === 'confirmed');
+      const text = what === 'followup' ? formatFollowUp(brief, 'whatsapp', sentFinish) : formatBrief(brief, what, sentFinish);
       const ok = await copyText(text);
-      if (ok && brief.questions.some((q) => q.text.trim())) onCopied();
+      if (ok) onCopied(sentFinish);
       setToast(
         ok
           ? what === 'whatsapp'
@@ -245,6 +253,34 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {finish.length > 0 && (
+            <div className="card finish-card">
+              <h2 className="card-title">Finish lines to agree</h2>
+              <p className="hint">For each confirmed feature, what "done" means, so both sides agree before work starts.</p>
+              <ul className="finish-list">
+                {finish.map((f) => (
+                  <li key={f.key} className={`finish finish-${f.status}`}>
+                    <button type="button" className="finish-btn" onClick={() => onActivate(f.pointId ? [f.pointId] : f.featurePointIds)}>
+                      <span className="point-top">
+                        <span className="point-statement">
+                          {f.feature}: {f.line.toLowerCase()}
+                        </span>
+                        <span className={`tag ${f.status === 'confirmed' ? 'tag-confirmed' : 'tag-tbc'}`}>{f.status === 'confirmed' ? 'Confirmed' : TBC}</span>
+                      </span>
+                      {f.status === 'confirmed' ? <q className="point-quote">{f.quote}</q> : <span className="finish-q">{f.question}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {finish.some((f) => f.status === 'tbc') && (
+                <label className="check-label">
+                  <input type="checkbox" checked={includeFinish} onChange={(e) => onIncludeFinish(e.target.checked)} />
+                  Include finish lines in the copied message{ready ? '' : ' (they are added by default once all blockers are confirmed)'}
+                </label>
+              )}
             </div>
           )}
 
