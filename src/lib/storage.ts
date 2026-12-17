@@ -25,9 +25,10 @@ const PointSchema = z.object({
   warning: z.boolean().optional(),
   msg: z.number().int().min(0).max(5).optional(),
   answer: z.number().int().min(1).optional(),
+  finish: z.string().optional(),
 });
 
-const SentSchema = z.object({ text: z.string(), decision: DecisionRefSchema.nullable(), pointId: z.string().optional() });
+const SentSchema = z.object({ text: z.string(), decision: DecisionRefSchema.nullable(), pointId: z.string().optional(), finish: z.string().optional() });
 
 const NoticeSchema = z.object({ text: z.string(), warn: z.boolean().optional(), retry: z.boolean().optional() });
 
@@ -89,8 +90,8 @@ const ProjectSchema = z.object({
   brief: BriefSchema,
   autoBrief: BriefSchema,
   edits: EditsSchema,
-  /** Readiness score after each message (request first). */
-  scores: z.array(z.number()).optional(),
+  /** Include finish lines in the copied message: null follows the default (once every blocker is settled). */
+  includeFinish: z.boolean().nullable().optional(),
 });
 
 const SavedSchema = z.object({
@@ -110,7 +111,7 @@ export interface SavedProject {
   /** The brief as last built from the review, before the user's edits. */
   autoBrief: Brief;
   edits: BriefEdits;
-  scores?: number[];
+  includeFinish?: boolean | null;
 }
 
 export interface SavedState {

@@ -5,6 +5,7 @@
  */
 
 import { CHECKLIST } from './checklist';
+import type { FinishLine } from './finishLines';
 import type { SentQuestion } from './reply';
 import type { Analysis, DecisionRef, Point } from './types';
 
@@ -106,7 +107,8 @@ export function buildBrief(analysis: Analysis): Brief {
       pointIds: mine.map((p) => p.id),
     };
   });
-  const other = confirmed.filter((p) => p.decision === 'other');
+  // finish lines have their own section, so they never become "Other details"
+  const other = confirmed.filter((p) => p.decision === 'other' && !p.finish);
   if (other.length) {
     fields.push({
       key: 'fother',
@@ -136,8 +138,31 @@ export function buildBrief(analysis: Analysis): Brief {
 
 export type CopyFormat = 'whatsapp' | 'text';
 
-/** Format the brief for pasting: WhatsApp uses *bold* headings; neither uses tables. */
-export function formatBrief(brief: Brief, format: CopyFormat): string {
+export const FINISH_HEADING = 'To agree what "done" means (optional)';
+
+/** Finish-line lines for a copied message: open ones numbered after the questions, agreed ones as bullets. */
+function finishBlock(finish: FinishLine[], firstNumber: number, format: CopyFormat): string[] {
+  const wa = format === 'whatsapp';
+  const heading = (s: string) => (wa ? `*${s}*` : s.toUpperCase());
+  const out: string[] = [];
+  const open = finish.filter((f) => f.status === 'tbc');
+  const agreed = finish.filter((f) => f.status === 'confirmed');
+  if (open.length) {
+    out.push('', heading(FINISH_HEADING));
+    open.forEach((f, i) => out.push(`${firstNumber + i}. ${f.feature}: ${f.question}`));
+  }
+  if (agreed.length) {
+    out.push('', heading('Agreed finish lines'));
+    for (const f of agreed) out.push(`${wa ? '•' : '-'} ${f.feature}: ${f.quote}`);
+  }
+  return out;
+}
+
+/**
+ * Format the brief for pasting: WhatsApp uses *bold* headings; neither uses tables. `finish`: the
+ * finish lines to include (open ones are numbered after the questions, so numbered replies match).
+ */
+export function formatBrief(brief: Brief, format: CopyFormat, finish: FinishLine[] = []): string {
   const wa = format === 'whatsapp';
   const heading = (s: string) => (wa ? `*${s}*` : s.toUpperCase());
   const label = (s: string) => (wa ? `*${s}:*` : `${s}:`);
@@ -167,25 +192,38 @@ export function formatBrief(brief: Brief, format: CopyFormat): string {
   if (questions.length) {
     lines.push('', heading('Questions'));
     questions.forEach((q, i) => lines.push(`${i + 1}. ${clean(q.text)}`));
-    lines.push('', CLOSING_LINE);
   }
+  lines.push(...finishBlock(finish, questions.length + 1, format));
+  if (questions.length || finish.some((f) => f.status === 'tbc')) lines.push('', CLOSING_LINE);
   return lines.join('\n');
 }
 
 export const FOLLOW_UP_OPENING = 'Thanks! Just a few things still open:';
 
 /** The follow-up after a client reply: only the questions still open, numbered again. */
-export function formatFollowUp(brief: Brief, format: CopyFormat): string {
+export function formatFollowUp(brief: Brief, format: CopyFormat, finish: FinishLine[] = []): string {
   const questions = brief.questions.filter((q) => q.text.trim());
   const opening = format === 'whatsapp' ? `*${FOLLOW_UP_OPENING}*` : FOLLOW_UP_OPENING;
-  return [opening, '', ...questions.map((q, i) => `${i + 1}. ${q.text.replace(/\s*\n\s*/g, ' ').trim()}`), '', CLOSING_LINE].join('\n');
+  const open = finish.filter((f) => f.status === 'tbc');
+  return [
+    opening,
+    '',
+    ...questions.map((q, i) => `${i + 1}. ${q.text.replace(/\s*\n\s*/g, ' ').trim()}`),
+    ...finishBlock(open, questions.length + 1, format),
+    '',
+    CLOSING_LINE,
+  ].join('\n');
 }
 
 /** The questions exactly as they go out in a copied message, in order (kept to read numbered replies). */
-export function snapshotQuestions(brief: Brief): SentQuestion[] {
-  return brief.questions
+export function snapshotQuestions(brief: Brief, finish: FinishLine[] = []): SentQuestion[] {
+  const questions: SentQuestion[] = brief.questions
     .filter((q) => q.text.trim())
     .map((q) => ({ text: q.text.trim(), decision: q.decision ?? null, ...(q.pointId ? { pointId: q.pointId } : {}) }));
+  const open: SentQuestion[] = finish
+    .filter((f) => f.status === 'tbc')
+    .map((f) => ({ text: `${f.feature}: ${f.question}`, decision: 'other', finish: f.key }));
+  return [...questions, ...open];
 }
 
 /** Which parts of the brief the user changed by hand. A client reply never overwrites them. */

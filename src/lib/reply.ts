@@ -12,6 +12,8 @@ import { getItem, saysNotSettled } from './checklist';
 import { isNegationWord } from './negation';
 import { findQuote } from './normalize';
 import { cap } from './text';
+import { finishPoint, getTemplate } from './finishLines';
+import { splitSentences } from './text';
 import type { Analysis, DecisionRef, Point } from './types';
 
 export const MAX_REPLIES = 5;
@@ -23,6 +25,8 @@ export interface SentQuestion {
   decision: DecisionRef | null;
   /** The Unclear point the question was asked about, if any. */
   pointId?: string;
+  /** A finish-line question: the template key (see finishLines.ts). */
+  finish?: string;
 }
 
 export interface NumberedAnswer {
@@ -92,12 +96,17 @@ const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4
  * clearly pick an option.
  */
 export function interpretAnswer(text: string, a: NumberedAnswer, q: SentQuestion): Point | null {
-  if (typeof q.decision !== 'number') return null;
   const raw = text.slice(a.start, a.end);
   const lead = raw.length - raw.trimStart().length;
   const quote = raw.trim().replace(/[\s.,;:!]+$/, '');
   if (!/[\p{L}\p{N}]/u.test(quote)) return null;
   const start = a.start + lead;
+  // a finish-line question: a clear answer confirms that finish line
+  if (q.finish && getTemplate(q.finish)) {
+    if (YES_NO_RE.test(quote) || UNSURE_RE.test(quote) || saysNotSettled(quote) || quote.split(/\s+/).some(isNegationWord)) return null;
+    return finishPoint(q.finish, text.slice(start, start + quote.length), `f${a.n}`, a.n);
+  }
+  if (typeof q.decision !== 'number') return null;
   const base = { id: `n${a.n}`, decision: q.decision, quote: text.slice(start, start + quote.length), source: 'rule' as const, answer: a.n };
   const item = getItem(q.decision);
   if (YES_NO_RE.test(quote)) {
@@ -153,12 +162,30 @@ export function analyzeReply(text: string, sent: SentQuestion[], aiPoints: Point
     });
     for (const a of answers) {
       const q = sent[a.n - 1];
-      if (!q || points.some((p) => p.answer === a.n)) continue;
+      // finish-line answers always count; other answers only when the rules found nothing in them
+      if (!q || (!q.finish && points.some((p) => p.answer === a.n))) continue;
       const extra = interpretAnswer(work, a, q);
       if (extra) points.push(extra);
     }
     analysis = buildAnalysis(work, points, analysis.ignored, analysis.mode);
   }
+  // free-text answers to finish-line questions that were sent ("name, phone and message, to my email")
+  const answered = new Set(analysis.points.map((p) => p.finish).filter(Boolean));
+  const extra: Point[] = [];
+  for (const q of sent) {
+    const t = q.finish ? getTemplate(q.finish) : undefined;
+    if (!t?.answer || answered.has(t.key)) continue;
+    for (const s of splitSentences(work)) {
+      const m = t.answer.exec(s.text);
+      if (!m) continue;
+      const quote = m[0].trim().replace(/[\s.,;:!]+$/, '');
+      if (quote.split(/\s+/).some(isNegationWord) || /\?\s*$/.test(s.text)) continue;
+      extra.push(finishPoint(t.key, quote, `fx-${t.key}`));
+      answered.add(t.key);
+      break;
+    }
+  }
+  if (extra.length) analysis = { ...analysis, points: [...analysis.points, ...extra] };
   // show the reply as the client wrote it; quotes never include the blanked markers
   return { analysis: { ...analysis, clientText: text }, dropped, numbered: !!answers };
 }

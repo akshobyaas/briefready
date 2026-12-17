@@ -24,6 +24,8 @@ export interface Point {
   msg?: number;
   /** Client replies only: the number of the sent question this point answers (numbered replies). */
   answer?: number;
+  /** A confirmed finish line: the key of its template (see finishLines.ts). */
+  finish?: string;
 }
 
 export type Affects = 'Price' | 'Timeline' | 'Scope';
