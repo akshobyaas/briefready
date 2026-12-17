@@ -5,7 +5,7 @@
 
 import { CHECKLIST, coveringKeyword, getItem, isCovered, mentionedQuestion, saysNotSettled } from './checklist';
 import { verifyPoints } from './evidence';
-import { hasDropWord } from './drops';
+import { hasDropWord, namesNothing } from './drops';
 import { fixTypos } from './typos';
 import { findQuote, normalize } from './normalize';
 import { hasNativeScript, isNegationWord, readable } from './negation';
@@ -302,10 +302,13 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
     // "Excluded" point that only says something is not there yet ("We don't have a logo yet"): that is
     // something to ask about, not something the client does not want
     const notYet = p.label === 'Excluded' && /(?<![\p{L}])yet(?![\p{L}])/iu.test(p.quote);
+    // "drop option" cut out of "pickup and drop option": an exclusion names what is not wanted
+    const noName = p.label === 'Excluded' && !hasNativeScript(p.quote) && namesNothing(p.quote) && namesNothing(p.statement);
+    const at = findQuote(clientText, p.quote);
     // "Excluded" needs the client's own negative word: "Just a catalogue" does not say "no ordering"
     // (in another script the AI is taken at its word)
-    const unsaidExclusion = p.label === 'Excluded' && !hasNativeScript(p.quote) && !hasDropWord(p.quote) && !p.quote.split(/\s+/).some(isNegationWord) && !/(?<![\p{L}])mat(?![\p{L}])/iu.test(p.quote);
-    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote) || notYet || unsaidExclusion) {
+    const unsaidExclusion = p.label === 'Excluded' && !hasNativeScript(p.quote) && !(at ? hasDropWord(clientText, at) : hasDropWord(p.quote)) && !p.quote.split(/\s+/).some(isNegationWord) && !/(?<![\p{L}])mat(?![\p{L}])/iu.test(p.quote);
+    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote) || notYet || noName || unsaidExclusion) {
       dropped.push(p);
       continue;
     }
@@ -344,7 +347,7 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   const points = mergePoints(aiReady, rulePoints);
   const split = points.filter((p) => !isSplitAiUnclear(p, points, clientText));
   const merged = absorbRuleUnclear(split, clientText);
-  return { analysis: buildAnalysis(clientText, oneDecisionPerQuote(merged), ignored, 'ai'), dropped };
+  return { analysis: buildAnalysis(clientText, withBooking(oneDecisionPerQuote(merged)), ignored, 'ai'), dropped };
 }
 
 /**
@@ -408,6 +411,17 @@ export function placeAiPoint(p: Point): Point | null {
   const moved: Point = { ...p, decision: targets[0].id };
   if (moved.label === 'Unclear' && !moved.question) moved.question = targets[0].question;
   return moved;
+}
+
+/**
+ * "A website where patients book slots" filed only under Project: the booking is also a feature, with its own
+ * line in the brief and its own finish line.
+ */
+function withBooking(points: Point[]): Point[] {
+  const books = (p: Point) => featureKeys(readable(p)).includes('booking');
+  if (points.some((p) => p.decision === 3 && books(p))) return points;
+  const from = points.find((p) => p.label === 'Confirmed' && !p.business && (p.decision === 1 || p.decision === 'other') && books(p));
+  return from ? [...points, { ...from, id: `${from.id}-booking`, decision: 3, statement: 'Booking' }] : points;
 }
 
 /**

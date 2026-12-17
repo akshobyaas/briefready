@@ -41,7 +41,7 @@ const LEAD_AND_RE = /(?:^|\s)(?:and|but|so|then|please)\s+(?:please\s+|also\s+|j
 /** Somebody using the site: "customers can remove orders" is a feature, not something dropped. */
 const ACTOR_RE = re(`${START}(?:customers?|users?|people|visitors?|members?|clients?|guests?|patients?|students?|parents?|they|staff|admins?|able\\s+to|option\\s+to|button\\s+to|allow|let\\s+them)${END}`);
 /** "add and remove bookings" is what an admin does. */
-const EDIT_PAIR_RE = /(?:^|\s)(?:add|edit|update|create|change|view|manage)\s*(?:,|\/|and|or)\s*$/i;
+const EDIT_PAIR_RE = /(?:^|\s)(?:add|edit|update|create|change|view|manage|book|reserve|order|schedule|reschedule)\s*(?:,|\/|and|or)\s*$/i;
 const HEDGE_RE = re(`${START}(?:maybe|might|perhaps|if\\s+possible|optional|not\\s+sure)${END}`);
 const FILL = '(?:the|a|an|our|my|your|that|this|those|these|whole|entire|online|separate|part|idea|feature|section|page|option|for|now|right|any|all|both)';
 const FILLERS_RE = re(`^\\s+(?:${FILL}\\s+)*$`);
@@ -71,8 +71,34 @@ const LATER_NEXT_RE = re(`^\\s+${LATER}${END}`);
 /** "we will add photos of our studio later" is about content, not about dropping a gallery. */
 const CONTENT_THING_RE = /^(?:photos?|pictures?|images?)\s/i;
 
-/** A word that takes something out, for checking an Excluded point of the AI: "ditch the 3d viewer". */
-export const hasDropWord = (quote: string) => new RegExp(VERB_RE.source, 'iu').test(quote);
+/** "drop" as part of the name of something: "pickup and drop", "pick-up & drop", "drop-off", "dropdown", "drag and drop". */
+const DROP_NOUN_RE = re(
+  `${START}(?:(?:pick(?:[\\s-]?ups?)?|drag)\\s*(?:and|&|n|or|\\/|\\+|-|,)?\\s*drop(?:s|ping)?(?:[\\s-]?offs?)?|drop[\\s-]?(?:offs?|downs?|box|boxes|points?|locations?|zones?|ship(?:ping|ped)?))${END}`,
+  'giu',
+);
+/** The text with those names blanked out (same length), so only "drop" as a verb is left to find. */
+const onlyVerbs = (text: string) => text.replace(DROP_NOUN_RE, (m) => '_'.repeat(m.length));
+
+/** A word that takes something out, for checking an Excluded point of the AI: "ditch the 3d viewer". `at`: where the quote is in `text`. */
+export const hasDropWord = (text: string, at = { start: 0, end: text.length }) => new RegExp(VERB_RE.source, 'iu').test(onlyVerbs(text).slice(at.start, at.end));
+
+/** Words that say nothing about which part of the site is meant. */
+const NO_NAME = new Set(
+  ('the a an our my your that this those these whole entire separate any all both some other extra additional part idea feature features section page pages option options ' +
+    'service services facility facilities function functionality system thing things stuff bit item items kind type one ones wala now for').split(' '),
+);
+/** True for a name that names nothing: "option", "the feature". An exclusion always needs a real name. */
+const nameless = (name: string) => (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => NO_NAME.has(w));
+/** The same for a whole exclusion: "drop option", "No option", "don't need the feature". */
+export const namesNothing = (text: string) =>
+  nameless(
+    text
+      .replace(new RegExp(VERB_RE.source, 'giu'), ' ')
+      .split(/\s+/)
+      .filter((w) => !isNegationWord(w))
+      .join(' ')
+      .replace(/(?<![\p{L}])(?:needed|needs?|required|requires?|wanted|wants?|necessary|excluded|removed|dropped|client|user|is|are|be|do|does|to|will|should|please|included?)(?![\p{L}])/giu, ' '),
+  );
 
 /** Words that are not a part of a website: "skip it", "drop the price", "no need to hurry". */
 const NOT_A_THING_RE =
@@ -87,7 +113,7 @@ const named = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A thing with no name in the feature list, right after a drop word: "no need for the loyalty card". */
 function otherThing(text: string, from: number, to: number): Thing | null {
   const m = OTHER_RE.exec(text.slice(from, to));
-  if (!m || NOT_A_THING_RE.test(m[1])) return null;
+  if (!m || NOT_A_THING_RE.test(m[1]) || nameless(m[1])) return null;
   const start = from + m[0].length - m[1].length;
   const end = start + m[1].length;
   return { start, end: end + (SUFFIX_RE.exec(text.slice(end))?.[0].length ?? 0), name: named(m[1]), page: /^\s+pages?(?![\p{L}])/iu.test(text.slice(end)) };
@@ -141,13 +167,13 @@ export function findDrops(text: string, sentence: Piece, thingsIn: (p: Piece) =>
       add(start, other.end, [other], false);
     }
     const not = OTHER_NOT_NEEDED_RE.exec(clause.text);
-    if (not && !NOT_A_THING_RE.test(not[1])) {
+    if (not && !NOT_A_THING_RE.test(not[1]) && !nameless(not[1])) {
       const start = clause.start + not[0].indexOf(not[1]);
       const thing = { start, end: start + not[1].length, name: named(not[1]) };
       if (!things.some((t) => t.start < thing.end && thing.start < t.end)) add(start, clause.start + not[0].length, [thing], false);
     }
 
-    for (const m of clause.text.matchAll(VERB_RE)) {
+    for (const m of onlyVerbs(clause.text).matchAll(VERB_RE)) {
       const start = clause.start + m.index;
       const before = text.slice(clause.start, start);
       const last = /(?:do\s+not|\S+)\s*$/i.exec(before);

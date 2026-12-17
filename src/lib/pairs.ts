@@ -128,3 +128,7 @@ export const FRESH: Pair[] = [
     reply: 'no need for reserving books. home, search, new arrivals and contact pages. live before 28 march. 1 round of changes is enough, secretary will write the content',
   },
 ];
+
+/** Failed on the preview: "pickup and drop option" was read as "drop option", and the booking was only under Project. */
+export const BIKE_SERVICE =
+  'hello sir, i have a bike service center near hebbal ring road. want a website so customers can book service slot online and see our prices for general service, oil change etc. also pickup and drop option. my son will give photos of the garage. keep it simple and professional. can spend 15k max. need it in 2-3 weeks. dont want any app, only website.';

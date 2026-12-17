@@ -96,9 +96,13 @@ const FEATURES: FeatureDef[] = [
   { re: 'members?(?:hip)?\\s+(?:login|area|portal|plans?|cards?)|memberships?', name: () => 'Membership', family: 'login' },
   { re: '(?:class|batch|course)\\s+(?:timings?|schedules?|timetables?)|timetable', name: (m) => cap(m) },
   {
-    re: '(?:table|room|class|appointment|slot|trial|demo)\\s+bookings?|(?:book|reserve)\\s+(?:a\\s+|an\\s+|your\\s+)?(?:free\\s+|trial\\s+|demo\\s+|first\\s+)?(?:table|room|class|slot|appointment|session|consultation|seat)s?|(?:free\\s+)?trial\\s+(?:class|session)(?:es|s)?',
+    re: '(?:table|room|class|appointment|slot|trial|demo)\\s+bookings?|(?:book|reserve)\\s+(?:(?!(?:and|or|for|on|in|at|to|with|from|by|via|online|so|then|we|they|it)\\s)[\\p{L}]+\\s+){0,3}?(?:table|room|class|slot|appointment|session|consultation|seat)s?(?:\\s+online)?|(?:free\\s+)?trial\\s+(?:class|session)(?:es|s)?',
     name: (m) => cap(m),
     key: 'booking',
+  },
+  {
+    re: 'pick(?:[\\s-]?ups?)?\\s*(?:and|&|n|or|\\/|\\+|-)\\s*drop(?:ping|s)?(?:[\\s-]?offs?)?(?:\\s+(?:option|service|facility))?',
+    name: () => 'Pickup and drop', key: 'pickup', alias: 'pick[\\s-]?ups?|drop[\\s-]?offs?',
   },
   { re: 'cash\\s+on\\s+delivery|cod', name: () => 'Cash on delivery', family: 'cod' },
   {
@@ -115,7 +119,7 @@ const FEATURES: FeatureDef[] = [
   { re: 'buy\\s+online|online\\s+buying|online\\s+shopping|purchase\\s+online|sell\\s+online|online\\s+sales', name: () => 'Online buying', family: 'buying' },
   { re: 'online\\s+orders?|online\\s+ordering|order\\s+online|ordering|(?<!in\\s)orders?', name: () => 'Online orders', family: 'buying' },
   { re: 'enquiry|enquiries|inquiry|inquiries', name: () => 'Customers can send an enquiry' },
-  { re: 'bookings?|appointments?|(?<!(?:an?|the|this|our|each|every|search|read|of|library|new)\\s)book(?!\\s+(?:stores?|shops?|stalls?))|reserve|reserving|reservations?', name: () => 'Booking', key: 'booking' },
+  { re: 'bookings?|appointments?|(?<!(?<![\\p{L}])(?:an?|the|this|our|each|every|search|read|of|library|new)\\s)book(?!\\s+(?:stores?|shops?|stalls?))|reserve|reserving|reservations?', name: () => 'Booking', key: 'booking' },
   // "photos of our studio" is a gallery; in a content clause ("we will send photos of our products") it is not
   { re: '(?:photo\\s+)?gallery|(?:photos?|pictures?|images?)\\s+of\\s+(?:our|my|the)\\s+[\\p{L}]+', name: () => 'Gallery', notInContent: true, key: 'gallery' },
   { re: 'blog', name: () => 'Blog' },
