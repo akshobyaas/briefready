@@ -1,5 +1,5 @@
 import { getItem } from '../lib/checklist';
-import type { Analysis, DecisionStatus, Label, Point } from '../lib/types';
+import type { Analysis, DecisionStatus, Label, Notice, Point } from '../lib/types';
 import OriginalPanel from './OriginalPanel';
 
 interface Props {
@@ -26,19 +26,14 @@ const STATUS_TEXT: Record<DecisionStatus, string> = {
   unclear: 'Unclear',
   mentioned: 'Mentioned, not settled',
   missing: 'Missing',
+  changed: 'Changed: pick one',
 };
 
 function decisionName(p: Point): string {
   return typeof p.decision === 'number' ? getItem(p.decision).short : 'Other';
 }
 
-export interface Notice {
-  text: string;
-  /** Shown in warning colours (e.g. the AI failed and the rules took over). */
-  warn?: boolean;
-  /** Offer a "Try AI review again" button (the AI review was unavailable). */
-  retry?: boolean;
-}
+export type { Notice } from '../lib/types';
 
 export default function ReviewScreen({ analysis, notices, clientName, activeIds, onActivate, onOpenBrief, onRetryAi, busy = false }: Props) {
   const openBlockers = analysis.decisions.filter((d) => d.item.blocker && d.status !== 'settled');
