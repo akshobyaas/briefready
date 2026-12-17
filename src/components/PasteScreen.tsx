@@ -98,7 +98,7 @@ export default function PasteScreen(props: Props) {
 
         <div className="actions">
           <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>
-            {busy ? 'Reviewing…' : 'Review request'}
+            {busy ? 'Improving with AI…' : 'Review request'}
           </button>
           <button type="button" className="btn btn-ghost" aria-expanded={showExamples} onClick={() => setShowExamples((v) => !v)}>
             Try an example
@@ -108,7 +108,7 @@ export default function PasteScreen(props: Props) {
         {busy && (
           <p className="progress" role="status">
             <span className="spinner" aria-hidden="true" />
-            Checking with AI… (up to {AI_WAIT_MS / 1000} s)
+            Improving with AI… (up to {AI_WAIT_MS / 1000} s). The built-in rules result is already shown.
           </p>
         )}
 

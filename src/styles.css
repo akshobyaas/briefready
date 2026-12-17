@@ -1812,3 +1812,9 @@ button.point-active:hover {
 .check-label input {
   margin-top: 3px;
 }
+
+.notice-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

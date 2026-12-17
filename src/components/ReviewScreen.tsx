@@ -134,7 +134,11 @@ export default function ReviewScreen(props: Props) {
       <ScorePanel score={score} settledCount={analysis.settledCount} previous={previousScore} askQuestion={askQuestion} />
 
       {notices.map((n) =>
-        n.retry && onRetryAi ? (
+        n.pending ? (
+          <p key={n.text} className="notice notice-pending" role="status">
+            <span className="spinner" aria-hidden="true" /> {n.text}
+          </p>
+        ) : n.retry && onRetryAi ? (
           <div key={n.text} className="notice notice-warn notice-with-action" role="alert">
             <p>{n.text}</p>
             <button type="button" className="btn btn-ghost btn-small" onClick={onRetryAi} disabled={busy} aria-busy={busy}>

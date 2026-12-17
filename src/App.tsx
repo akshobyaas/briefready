@@ -6,22 +6,26 @@ import ReviewScreen from './components/ReviewScreen';
 import { copyText } from './copy';
 import { AI_WAIT_MS, fetchAiPoints, type AiFetchResult } from './lib/aiClient';
 import { analyzeRulesOnly, analyzeWithAi } from './lib/analyze';
+import type { SavedState } from './lib/storage';
 import { buildBrief, formatFollowUp, mergeBrief, NO_EDITS, snapshotQuestions, trackEdits, type Brief } from './lib/brief';
-import { checkInput } from './lib/inputCheck';
+import { checkInput, looksEmpty, NOTHING_FOUND } from './lib/inputCheck';
 import { combine, toMessage, type Choice, type Message } from './lib/project';
 import { finishLines, finishShare, type FinishLine } from './lib/finishLines';
 import { analyzeReply, MAX_REPLIES } from './lib/reply';
 import { computeScore } from './lib/score';
 import { clearState, loadState, saveState, type SavedProject } from './lib/storage';
-import { clientLines, guessClient, looksLikeThread, parseThread } from './lib/threadCleanup';
-import type { Analysis, Notice } from './lib/types';
+import { clientLines, guessClient, isOnlySelf, looksLikeThread, parseThread } from './lib/threadCleanup';
+import type { Notice } from './lib/types';
 
 type Screen = 'paste' | 'review' | 'brief';
 
 /** Shown whenever the AI review fails or times out. No technical details. */
 const AI_UNAVAILABLE = 'AI review is unavailable right now, so these results come from the built-in rules.';
+const AI_RATE_LIMITED = 'Many AI reviews were run in the last few minutes, so AI is paused for a while. These results come from the built-in rules.';
+const AI_PENDING = 'Improving with AI… The built-in rules result is shown meanwhile (up to 12 s).';
+const AI_DONE = "Improved with AI. Every AI point was checked against the client's exact words, and the built-in rules were added.";
+const AI_INTERRUPTED = 'The AI review was interrupted (the page was reloaded), so these results come from the built-in rules.';
 const IGNORED = 'Some text looked like instructions to this tool, not part of the request. It was ignored.';
-const LOSE_EDITS = 'The brief was edited while the AI review was running. Replace it with the new review? Your edits to the brief will be lost.';
 
 const STEPS: { id: Screen; label: string }[] = [
   { id: 'paste', label: '1 Paste' },
@@ -41,10 +45,19 @@ function rebuilt(p: SavedProject, messages: Message[], choices: Record<string, C
   return { ...p, messages, choices, brief: mergeBrief(p.brief, p.autoBrief, nextAuto, p.edits), autoBrief: nextAuto };
 }
 
+/** After a reload, an AI review that was still running is gone: say so, and offer to try again. */
+function recover(state: SavedState | null): SavedState | null {
+  if (!state?.project) return state;
+  const messages = state.project.messages.map((m) =>
+    m.notices.some((n) => n.pending) ? { ...m, notices: [{ text: AI_INTERRUPTED, warn: true, retry: true }, ...m.notices.filter((n) => !n.pending)] } : m,
+  );
+  return { ...state, project: { ...state.project, messages } };
+}
+
 const hasEdits = (p: SavedProject) => !!(p.edits.title || p.edits.fields.length || p.edits.deliverables || p.edits.notIncluded);
 
 export default function App() {
-  const [initial] = useState(() => loadState());
+  const [initial] = useState(() => recover(loadState()));
   const [text, setText] = useState(initial?.input ?? '');
   const [privateMode, setPrivateMode] = useState(initial?.privateMode ?? false);
   const [chosenClient, setChosenClient] = useState<string | null>(initial?.chosenClient ?? null);
@@ -112,33 +125,42 @@ export default function App() {
     }
   };
 
-  /** The request reviewed with AI (or the rules when the AI is unavailable). Null when superseded. */
-  const aiReview = async (evidence: string): Promise<{ analysis: Analysis; notices: Notice[] } | null> => {
-    const ai = await fetchAi(evidence, 'review');
-    if (!ai) return null;
-    if (!ai.ok) return { analysis: analyzeRulesOnly(evidence), notices: [{ text: AI_UNAVAILABLE, warn: true, retry: true }] };
-    const { analysis, dropped } = analyzeWithAi(evidence, ai.points);
-    const notices: Notice[] = [{ text: "Reviewed with AI. Every AI point was checked against the client's exact words, and the built-in rules were added." }];
-    if (dropped.length) notices.push({ text: droppedText(dropped.length) });
-    return { analysis, notices };
+  /**
+   * Improve message `m` with AI in the background; its rules result is already on screen. When the AI
+   * answers, the message is replaced, unless the project moved on meanwhile. The brief keeps the user's
+   * edits (an edited field only gets a suggestion). On failure the rules result stays, with a notice.
+   */
+  const upgrade = async (m: Message) => {
+    const ai = await fetchAi(m.text, m.index === 0 ? 'review' : 'reply', m.index ? m.sent?.map((q) => q.text) : undefined);
+    if (!ai) return; // cancelled, or a newer call started
+    setProject((cur) => {
+      if (!cur || cur.messages.length !== m.index + 1 || cur.messages[m.index] !== m) return cur; // the project moved on
+      const kept = m.notices.filter((n) => !n.pending);
+      let next: Message;
+      if (ai.ok) {
+        const out = m.index === 0 ? { ...analyzeWithAi(m.text, ai.points), numbered: undefined } : analyzeReply(m.text, m.sent ?? [], ai.points);
+        const notices: Notice[] = [
+          { text: m.index === 0 ? AI_DONE : "Reply improved with AI. Every AI point was checked against the reply's exact words." },
+          ...kept.filter((n) => n.text !== NOTHING_FOUND),
+        ];
+        if (out.dropped.length) notices.push({ text: droppedText(out.dropped.length) });
+        if (looksEmpty(out.analysis)) notices.unshift({ text: NOTHING_FOUND, warn: true });
+        next = toMessage(m.index, m.input, out.analysis, { clientName: m.clientName, notices, sent: m.sent, numbered: m.numbered });
+      } else {
+        next = { ...m, notices: [{ text: ai.rateLimited ? AI_RATE_LIMITED : AI_UNAVAILABLE, warn: true, retry: true }, ...kept] };
+      }
+      return rebuilt(cur, [...cur.messages.slice(0, m.index), next], cur.choices);
+    });
   };
 
-  const withIgnoredNotice = (analysis: Analysis, notices: Notice[]) => (analysis.ignored.length ? [...notices, { text: IGNORED }] : notices);
-
-  /** "Try AI review again": re-runs only the AI step on the original request (before any reply). */
-  const retryAi = async () => {
+  /** "Try AI review again": the latest message, read again with AI. */
+  const retryAi = () => {
     const p = projectRef.current;
-    if (!p || busy || privateMode || p.messages.length > 1) return;
-    if (hasEdits(p) && !window.confirm('Try the AI review again? The brief will be rebuilt from the new review, and your edits to the brief will be lost.')) return;
-    const editedBefore = hasEdits(p);
-    const m0 = p.messages[0];
-    const out = await aiReview(m0.text);
-    if (!out) return;
-    const now = projectRef.current;
-    if (!now || now.messages[0] !== m0) return; // the project changed meanwhile
-    if (!editedBefore && hasEdits(now) && !window.confirm(LOSE_EDITS)) return;
-    setProject(startProject({ ...toMessage(0, m0.input, out.analysis, { clientName: m0.clientName, notices: withIgnoredNotice(out.analysis, out.notices) }) }));
-    setActiveIds([]);
+    if (!p || busy || privateMode) return;
+    const last = p.messages[p.messages.length - 1];
+    const waiting: Message = { ...last, notices: [{ text: AI_PENDING, pending: true }, ...last.notices.filter((n) => !n.retry)] };
+    setProject({ ...p, messages: [...p.messages.slice(0, -1), waiting] });
+    void upgrade(waiting);
   };
 
   const review = async () => {
@@ -146,6 +168,10 @@ export default function App() {
     const problem = checkInput(text);
     if (problem) {
       setError(problem);
+      return;
+    }
+    if (thread && isOnlySelf(thread)) {
+      setError('This chat only has your own messages. Paste a chat that includes what the client wrote.');
       return;
     }
     const evidence = thread && client ? clientLines(thread, client) : text.trim();
@@ -160,26 +186,23 @@ export default function App() {
       if (!window.confirm(`Review this request again? This starts over: ${lost} will be removed.`)) return;
     }
     setError(null);
-    let out: { analysis: Analysis; notices: Notice[] } | null;
-    if (privateMode) {
-      // rules only: no network call at all
-      out = {
-        analysis: analyzeRulesOnly(evidence),
-        notices: [{ text: 'Private mode: results come from the built-in rules only. Nothing left your browser, and the project is saved only on this device.' }],
-      };
-    } else {
-      const before = projectRef.current;
-      const editedBefore = before ? hasEdits(before) : false;
-      out = await aiReview(evidence);
-      if (!out) return; // a newer review started, or the project was cleared
-      const now = projectRef.current;
-      if (now && now !== before && !editedBefore && hasEdits(now) && !window.confirm(LOSE_EDITS)) return;
-    }
-    const notices = withIgnoredNotice(out.analysis, out.notices);
-    setProject(startProject(toMessage(0, text, out.analysis, { clientName: thread ? client : null, notices })));
+    // the rules' result straight away; the AI improves it in the background
+    const analysis = analyzeRulesOnly(evidence);
+    const notices: Notice[] = [];
+    if (looksEmpty(analysis)) notices.push({ text: NOTHING_FOUND, warn: true });
+    notices.push(
+      privateMode
+        ? { text: 'Private mode: results come from the built-in rules only. Nothing left your browser, and the project is saved only on this device.' }
+        : { text: AI_PENDING, pending: true },
+    );
+    if (analysis.ignored.length) notices.push({ text: IGNORED });
+    const m0 = toMessage(0, text, analysis, { clientName: thread ? client : null, notices });
+    pending.current?.abort();
+    setProject(startProject(m0));
     setActiveIds([]);
     setReplyOpen(false);
     go('review');
+    if (!privateMode) await upgrade(m0);
   };
 
   /** Read a client reply and add it to the project. True when it was added. */
@@ -191,43 +214,33 @@ export default function App() {
       setReplyError(`A project holds at most ${MAX_REPLIES} replies.`);
       return false;
     }
-    const problem = checkInput(replyText);
+    const problem = checkInput(replyText, 'reply');
     if (problem) {
-      setReplyError(problem.replace("the client's message", "the client's reply"));
+      setReplyError(problem);
       return false;
     }
     // a pasted chat: only the client's lines count
     const replyThread = looksLikeThread(replyText) ? parseThread(replyText) : null;
     const replyClient = replyThread ? (p.messages[0].clientName && replyThread.speakers.includes(p.messages[0].clientName) ? p.messages[0].clientName : guessClient(replyThread)) : null;
-    const evidence = replyThread && replyClient ? clientLines(replyThread, replyClient) : replyText.trim();
+    const evidence = replyThread && replyClient && !isOnlySelf(replyThread) ? clientLines(replyThread, replyClient) : replyThread ? '' : replyText.trim();
     if (!evidence.trim()) {
       setReplyError('This chat has no messages from the client.');
       return false;
     }
     setReplyError(null);
     const sent = p.sent ?? snapshotQuestions(p.brief, includeFinish ? finish : []);
-    const notices: Notice[] = [];
-    let aiPoints = null;
-    if (privateMode) {
-      notices.push({ text: 'Private mode: this reply was read with the built-in rules only. Nothing left your browser.' });
-    } else {
-      const ai = await fetchAi(evidence, 'reply', sent.map((q) => q.text));
-      if (!ai) return false;
-      if (ai.ok) aiPoints = ai.points;
-      else notices.push({ text: 'AI review is unavailable right now, so this reply was read with the built-in rules.', warn: true });
-    }
-    const now = projectRef.current;
-    if (!now || now.messages.length !== index || now.messages[0] !== p.messages[0]) return false; // the project changed meanwhile
-    const ra = analyzeReply(evidence, sent, aiPoints);
-    if (aiPoints) notices.unshift({ text: "Reply reviewed with AI. Every point was checked against the reply's exact words." });
+    const ra = analyzeReply(evidence, sent, null);
+    const notices: Notice[] = [
+      privateMode ? { text: 'Private mode: this reply was read with the built-in rules only. Nothing left your browser.' } : { text: AI_PENDING, pending: true },
+    ];
     if (ra.numbered) notices.push({ text: `Numbered answers were matched to the ${sent.length} question${sent.length === 1 ? '' : 's'} you sent, in order.` });
-    if (ra.dropped.length) notices.push({ text: droppedText(ra.dropped.length) });
     if (ra.analysis.ignored.length) notices.push({ text: 'Some text in the reply looked like instructions to this tool. It was ignored.' });
     const m = toMessage(index, replyText, ra.analysis, { clientName: replyThread ? replyClient : null, notices, sent, numbered: ra.numbered });
-    setProject((cur) => (cur ? { ...rebuilt(cur, [...cur.messages, m], cur.choices), sent: null } : cur));
+    setProject({ ...rebuilt(p, [...p.messages, m], p.choices), sent: null });
     setReplyOpen(false);
     setActiveIds([]);
     go('review');
+    if (!privateMode) void upgrade(m);
     return true;
   };
 
@@ -364,7 +377,7 @@ export default function App() {
                 activeIds={activeIds}
                 onActivate={setActiveIds}
                 onOpenBrief={() => go('brief')}
-                onRetryAi={privateMode || project.messages.length > 1 ? undefined : retryAi}
+                onRetryAi={privateMode ? undefined : retryAi}
                 busy={busy !== null}
                 onChoose={choose}
                 onOpenReply={openReply}
