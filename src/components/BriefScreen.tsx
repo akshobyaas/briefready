@@ -119,11 +119,15 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
             <label className="field-label" htmlFor="brief-title-input">
               Title
             </label>
-            <input
+            <AutoTextarea
               id="brief-title-input"
               className="text-input title-input"
               value={brief.title}
-              onChange={(e) => onChange({ ...brief, title: e.target.value })}
+              onChange={(e) => onChange({ ...brief, title: e.target.value.replace(/\r?\n/g, ' ') })}
+              onKeyDown={(e) => {
+                // a title is one line: it wraps to show all of it, Enter adds nothing
+                if (e.key === 'Enter') e.preventDefault();
+              }}
               onFocus={() => onActivate(brief.fields[0]?.pointIds ?? [])}
             />
             {brief.titleSuggestion && (
@@ -132,7 +136,7 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
                   The client's reply suggests: <q>{brief.titleSuggestion}</q>
                 </span>
                 <span className="suggestion-actions">
-                  <button type="button" className="btn btn-ghost btn-small" onClick={() => onChange({ ...brief, title: brief.titleSuggestion!, titleSuggestion: undefined })}>
+                  <button type="button" className="btn btn-next btn-small" onClick={() => onChange({ ...brief, title: brief.titleSuggestion!, titleSuggestion: undefined })}>
                     Use it
                   </button>
                   <button type="button" className="link-btn" onClick={() => onChange({ ...brief, titleSuggestion: undefined })}>
@@ -171,7 +175,7 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
                           You edited this. The client's reply suggests: <q>{f.suggestion}</q>
                         </span>
                         <span className="suggestion-actions">
-                          <button type="button" className="btn btn-ghost btn-small" onClick={() => setFieldFull(f.key, { value: f.suggestion })}>
+                          <button type="button" className="btn btn-next btn-small" onClick={() => setFieldFull(f.key, { value: f.suggestion })}>
                             Use it
                           </button>
                           <button type="button" className="link-btn" onClick={() => setFieldFull(f.key, {})}>
@@ -207,13 +211,15 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
             <ul className="edit-list">
               {brief.deliverables.map((d, i) => (
                 <li key={d.id} className="edit-row">
-                  <input
-                    type="checkbox"
-                    className="check-input"
-                    checked={d.included}
-                    aria-label={`Include deliverable ${i + 1}`}
-                    onChange={(e) => setItem('deliverables', d.id, { included: e.target.checked })}
-                  />
+                  <label className="check-hit">
+                    <input
+                      type="checkbox"
+                      className="check-input"
+                      checked={d.included}
+                      aria-label={`Include deliverable ${i + 1}`}
+                      onChange={(e) => setItem('deliverables', d.id, { included: e.target.checked })}
+                    />
+                  </label>
                   <AutoTextarea
                     className={`text-input${d.included ? '' : ' muted'}`}
                     value={d.text}
@@ -276,7 +282,7 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
               </ul>
               {finish.some((f) => f.status === 'tbc') && (
                 <label className="check-label">
-                  <input type="checkbox" checked={includeFinish} onChange={(e) => onIncludeFinish(e.target.checked)} />
+                  <input type="checkbox" className="check-input" checked={includeFinish} onChange={(e) => onIncludeFinish(e.target.checked)} />
                   Include finish lines in the copied message{ready ? '' : ' (they are added by default once all blockers are confirmed)'}
                 </label>
               )}
@@ -332,7 +338,7 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
             Copy follow-up
           </button>
         )}
-        <button type="button" className="btn btn-ghost" onClick={onAddReply}>
+        <button type="button" className="btn btn-next" onClick={onAddReply}>
           + Add client reply
         </button>
         <p className="toast" role="status" aria-live="polite">

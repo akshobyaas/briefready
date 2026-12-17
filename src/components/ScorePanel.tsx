@@ -36,7 +36,7 @@ export default function ScorePanel({ score, settledCount, previous, askQuestion 
             {score.ready ? 'All 5 blockers confirmed' : blockersText} · <strong>{settledCount} of 12</strong> decisions settled
           </p>
         </div>
-        <button type="button" className="score" aria-expanded={open} aria-controls="score-detail" onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="score" aria-expanded={open} aria-controls={open ? 'score-detail' : undefined} onClick={() => setOpen((v) => !v)}>
           <span className="score-num">
             {previous !== null && previous !== score.total && (
               <span className="score-prev" aria-label={`up from ${previous}`}>
@@ -50,7 +50,7 @@ export default function ScorePanel({ score, settledCount, previous, askQuestion 
         </button>
       </div>
 
-      <div className="impact" aria-label="How settled each area is">
+      <div className="impact" role="group" aria-label="How settled each area is">
         {(['Price', 'Timeline', 'Scope'] as Affects[]).map((a) => (
           <div key={a} className="impact-row">
             <span className="impact-name">{a}</span>
@@ -63,7 +63,7 @@ export default function ScorePanel({ score, settledCount, previous, askQuestion 
       </div>
 
       {open && (
-        <div id="score-detail" className="score-detail">
+        <div id="score-detail" className="score-detail" role="region" aria-label="How is this worked out?" tabIndex={0}>
           <table>
             <thead>
               <tr>

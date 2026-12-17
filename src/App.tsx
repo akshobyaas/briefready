@@ -103,6 +103,8 @@ export default function App() {
   const go = (s: Screen) => {
     setScreen(s);
     window.scrollTo({ top: 0 });
+    // three columns side by side: each scrolls on its own, so show the top of that one (the score after a reply)
+    document.querySelector(`.col-${s}`)?.scrollTo({ top: 0 });
   };
 
   /**
@@ -340,8 +342,9 @@ export default function App() {
         </nav>
       )}
 
-      <main className={`app-main workspace show-${screen}${project ? ' has-result' : ''}`}>
+      <main className={`app-main workspace show-${screen}${project ? ' has-result' : ''}${stale ? ' is-stale' : ''}`}>
         <div className="col col-paste">
+          <StepLabel i={0} />
           <PasteScreen
             text={text}
             onTextChange={(t) => {
@@ -361,6 +364,7 @@ export default function App() {
         {project && view && score && (
           <>
             <div className="col col-review">
+              <StepLabel i={1} />
               {staleNote}
               <ReviewScreen
                 view={view}
@@ -390,6 +394,7 @@ export default function App() {
               />
             </div>
             <div className="col col-brief">
+              <StepLabel i={2} />
               {staleNote}
               <BriefScreen
                 brief={project.brief}
@@ -410,6 +415,15 @@ export default function App() {
         )}
       </main>
     </div>
+  );
+}
+
+/** The step name above each column on wide screens, where the step buttons are not shown. */
+function StepLabel({ i }: { i: number }) {
+  return (
+    <p className="col-step" aria-hidden="true">
+      {STEPS[i].label}
+    </p>
   );
 }
 

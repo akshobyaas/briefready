@@ -15,6 +15,8 @@
   --graphite: #586273;
   --rule: #d9dee6;
   --rule-strong: #c3cad5;
+  --ctl: #7c8696; /* edges of inputs and switches: 3:1 against paper and desk */
+  --hint-ink: #647084; /* placeholders: 4.5:1 */
 
   /* brand: ballpoint blue */
   --pen: #2b4c7e;
@@ -49,7 +51,7 @@
   /* shape */
   --r-card: 10px;
   --r-ctl: 8px;
-  --steps-h: 53px;
+  --steps-h: 57px;
 
   font-family: var(--sans);
   font-size: 100%;
@@ -192,7 +194,7 @@ h3 {
 }
 
 .btn-primary:disabled {
-  background: #6f86a8;
+  background: #5d7496;
   cursor: progress;
 }
 
@@ -286,7 +288,7 @@ h3 {
   width: 100%;
   min-height: 220px;
   padding: 14px 16px;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--ctl);
   border-radius: var(--r-card);
   background: var(--paper);
   resize: vertical;
@@ -298,12 +300,12 @@ h3 {
 .request-input::placeholder {
   font-family: var(--sans);
   font-size: var(--fs-md);
-  color: #8a93a2;
+  color: var(--hint-ink);
 }
 
 .request-input:focus {
   border-color: var(--pen);
-  outline: 3px solid var(--pen-soft);
+  outline: 3px solid var(--focus);
   outline-offset: 0;
 }
 
@@ -399,7 +401,7 @@ h3 {
   height: 26px;
   margin-top: 1px;
   border-radius: 999px;
-  background: #b9c1cc;
+  background: var(--ctl);
   transition: background 0.15s;
 }
 
@@ -1129,7 +1131,7 @@ button.point-active:hover {
 .text-input {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--ctl);
   border-radius: var(--r-ctl);
   background: var(--paper);
   font-size: var(--fs-md); /* 16px keeps iOS from zooming in */
@@ -1141,7 +1143,7 @@ button.point-active:hover {
 
 .text-input:focus {
   border-color: var(--pen);
-  outline: 3px solid var(--pen-soft);
+  outline: 3px solid var(--focus);
   outline-offset: 0;
 }
 
@@ -1179,7 +1181,7 @@ button.point-active:hover {
 }
 
 .field-tbc .text-input::placeholder {
-  color: #8a93a2;
+  color: var(--hint-ink);
 }
 
 .field-set .text-input {
@@ -1265,7 +1267,7 @@ button.point-active:hover {
     gap: 16px;
     position: sticky;
     top: 70px;
-    max-height: calc(100vh - 32px);
+    max-height: calc(100vh - 86px);
     overflow-y: auto;
   }
 
@@ -1317,14 +1319,16 @@ button.point-active:hover {
     display: grid;
     grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
     max-width: none;
-    height: calc(100dvh - 53px);
+    flex: 1;
+    width: 100%;
+    min-height: 0;
     padding: 0;
   }
 
   .workspace.has-result > .col {
     display: block;
     overflow-y: auto;
-    padding: 24px 20px;
+    padding: 20px;
     border-right: 1px solid var(--rule);
   }
 
@@ -1362,7 +1366,7 @@ button.point-active:hover {
 
   .has-result .original {
     position: sticky;
-    top: -24px;
+    top: -20px;
     box-shadow: 0 6px 12px -10px rgba(26, 34, 48, 0.35);
   }
 
@@ -1376,7 +1380,7 @@ button.point-active:hover {
   }
 
   .has-result .action-bar {
-    margin: 24px -20px -24px;
+    margin: 24px -20px 0;
     padding-left: 20px;
     padding-right: 20px;
   }
@@ -1683,7 +1687,7 @@ button.point-active:hover {
 
 .impact-row {
   display: grid;
-  grid-template-columns: 70px 1fr 42px;
+  grid-template-columns: 68px 1fr 44px;
   align-items: center;
   gap: 8px;
   font-size: var(--fs-sm);
@@ -1812,4 +1816,376 @@ button.point-active:hover {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Polish pass: hierarchy, states, touch targets ----------------------------- */
+
+/* keep what has the keyboard focus clear of the sticky steps and the bottom bar */
+html {
+  scroll-padding: 72px 0 88px;
+}
+
+.screen-title {
+  max-width: none;
+  text-wrap: balance;
+}
+
+.lede,
+.group-help,
+.hint {
+  text-wrap: pretty;
+}
+
+/* Buttons: primary = the main action of a screen, next = the step that follows, ghost = everything else */
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  cursor: progress;
+}
+
+.btn-ghost:disabled,
+.btn-next:disabled {
+  color: var(--graphite);
+  background: var(--paper-2);
+}
+
+.btn-next {
+  background: var(--paper);
+  border-color: var(--pen);
+  color: var(--pen);
+}
+
+.btn-next:hover {
+  background: var(--pen-soft);
+  color: var(--pen-dark);
+}
+
+.link-btn {
+  min-width: 44px;
+  border-radius: var(--r-ctl);
+}
+
+/* Score card: the number, then the bars, then the one question to ask */
+.readiness {
+  container-type: inline-size;
+}
+
+.readiness-top {
+  flex-wrap: nowrap;
+}
+
+.readiness-top > [role='status'] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.score {
+  flex: none;
+  background: var(--paper-2);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+
+.score:hover {
+  background: var(--pen-soft);
+}
+
+.score-num {
+  white-space: nowrap;
+}
+
+@container (max-width: 400px) {
+  .readiness-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .readiness-top > [role='status'] {
+    flex: none;
+  }
+
+  .score {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    text-align: left;
+  }
+
+  .score-how {
+    margin-left: auto;
+  }
+}
+
+.impact {
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.impact-bar {
+  background: var(--excluded-hl);
+}
+
+.impact-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.ask-first {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: var(--pen-soft);
+}
+
+.ask-first-label .hint {
+  font-weight: 400;
+}
+
+.ask-first-q {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.score-detail .tag-blocker {
+  white-space: nowrap;
+}
+
+/* What the reply changed: the summary, then the pairs it settled */
+.change-list:has(+ .resolved-list) {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.resolved-list {
+  list-style: none;
+  padding-left: 0;
+  gap: 6px;
+}
+
+.timeline {
+  align-items: center;
+}
+
+.timeline-step:hover {
+  border-color: var(--pen);
+}
+
+.reply-cta {
+  margin-bottom: 20px;
+}
+
+/* Changed: same heading, rows and status rule as the other groups */
+.group-unclear .group-title::before {
+  color: var(--ink);
+}
+
+.group-changed .group-title::before {
+  content: '!';
+  background: var(--unclear-mark);
+  color: var(--ink);
+}
+
+.conflict {
+  padding: 14px;
+}
+
+.conflict-option {
+  grid-template-rows: 1fr auto;
+  justify-items: stretch;
+}
+
+.conflict-quote {
+  align-content: start;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--unclear-mark);
+}
+
+/* Empty groups: a quiet row in line with the lists */
+.group > .empty {
+  padding: 12px 16px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--r-card);
+}
+
+.card > .empty {
+  margin: 8px 0;
+}
+
+.card > .card-title + .fields,
+.card > .card-title + .checklist,
+.card > .card-title + .questions {
+  margin-top: 12px;
+}
+
+.finish-btn {
+  transition: background-color 0.12s;
+}
+
+.finish-btn:hover,
+.conflict-quote:hover {
+  background: var(--paper-2);
+}
+
+.check-hit {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 46px;
+  margin: 0 -8px 0 -11px;
+  cursor: pointer;
+}
+
+.check-hit .check-input,
+.check-label .check-input {
+  margin: 0;
+}
+
+.check-label {
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.examples {
+  list-style: none;
+  padding: 0;
+  margin-bottom: 0;
+}
+
+.examples > li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.example {
+  width: 100%;
+  border-top: 0;
+}
+
+/* the list clips its rows: keep the focus ring inside */
+.example:focus-visible,
+.points .point:focus-visible {
+  outline-offset: -3px;
+}
+
+.brief-bar .btn {
+  min-height: 46px;
+  padding: 8px 10px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.col-step {
+  display: none;
+}
+
+/* Touch: every control at least 44px */
+@media (max-width: 899px), (pointer: coarse) {
+  .btn-small,
+  .link-btn,
+  .step,
+  .chip,
+  .brand {
+    min-height: 44px;
+  }
+
+  .icon-btn {
+    width: 44px;
+    height: 46px;
+  }
+
+  .timeline-step {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 2px 14px;
+  }
+
+  .original {
+    scroll-margin-top: calc(var(--steps-h) + 8px);
+  }
+}
+
+@media (max-width: 480px) {
+  /* the statement gets the full width; its labels go below */
+  .points .point-top,
+  .finish-btn .point-top {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .tags {
+    justify-content: flex-start;
+  }
+
+  .edit-row .icon-btn {
+    margin-right: -8px;
+  }
+
+  .brief-bar .btn {
+    flex: 1 1 calc(50% - 4px);
+  }
+}
+
+@media (min-width: 1280px) {
+  /* header and columns fill the window exactly, so only the columns scroll */
+  .app:has(.has-result) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+
+  .has-result .col-step {
+    display: block;
+    margin: 0 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--pen);
+    color: var(--pen);
+    font-weight: 650;
+    line-height: 1.3;
+  }
+
+  .has-result .screen-title {
+    margin-top: 0;
+  }
+
+  .workspace.has-result > .col {
+    scroll-padding: 20px 0 88px;
+  }
+
+  .workspace.has-result > .col-brief {
+    padding-bottom: 0;
+  }
+
+  /* reviewed already: the next steps are in the other columns, until the request is edited again */
+  .has-result:not(.is-stale) .paste-form .btn-primary {
+    background: var(--paper);
+    border-color: var(--pen);
+    color: var(--pen);
+  }
+
+  .has-result:not(.is-stale) .paste-form .btn-primary:hover {
+    background: var(--pen-soft);
+  }
+}
+
+/* laptop height: the whole paste screen, with both buttons, fits without scrolling */
+@media (min-width: 900px) and (max-height: 820px) {
+  .workspace:not(.has-result) .request-input {
+    height: 210px;
+    min-height: 160px;
+  }
+}
+
+/* while a reply is being pasted, "Add reply" is the main action */
+.review-screen:has(form.reply-panel) .review-bar .btn-primary {
+  background: var(--paper);
+  border-color: var(--pen);
+  color: var(--pen);
+}
+
+.reply-panel .request-input {
+  margin-top: 6px;
 }

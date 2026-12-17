@@ -114,25 +114,25 @@ export default function PasteScreen(props: Props) {
         <p className="hint save-note">Your work is saved in this browser only (never on a server), so you can come back when the client replies.</p>
 
         {showExamples && (
-          <div className="examples" role="list" aria-label="Example requests">
+          <ul className="examples" aria-label="Example requests">
             {EXAMPLES.map((ex) => (
-              <button
-                key={ex.id}
-                type="button"
-                role="listitem"
-                className="example"
-                onClick={() => {
-                  onTextChange(ex.text);
-                  setShowExamples(false);
-                }}
-              >
-                <span className="example-title">
-                  {ex.id}. {ex.title}
-                </span>
-                <span className="example-text">{ex.text.length > 90 ? ex.text.slice(0, 90) + '…' : ex.text}</span>
-              </button>
+              <li key={ex.id}>
+                <button
+                  type="button"
+                  className="example"
+                  onClick={() => {
+                    onTextChange(ex.text);
+                    setShowExamples(false);
+                  }}
+                >
+                  <span className="example-title">
+                    {ex.id}. {ex.title}
+                  </span>
+                  <span className="example-text">{ex.text.length > 90 ? ex.text.slice(0, 90) + '…' : ex.text}</span>
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </form>
     </section>

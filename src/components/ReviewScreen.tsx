@@ -99,7 +99,7 @@ export default function ReviewScreen(props: Props) {
           { which: 'new' as Choice, p: c.new, label: 'Now' },
         ].map(({ which, p, label }) => (
           <div key={which} className="conflict-option">
-            <button type="button" className="point point-confirmed conflict-quote" onClick={() => onActivate([p.id])} aria-label={`Show where: ${p.quote}`}>
+            <button type="button" className="point point-confirmed conflict-quote" onClick={() => onActivate([p.id])}>
               <span className="point-top">
                 <span className="point-statement">
                   {label}: {p.statement}
@@ -108,7 +108,7 @@ export default function ReviewScreen(props: Props) {
               </span>
               <q className="point-quote">{p.quote}</q>
             </button>
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => onChoose(c.id, which)}>
+            <button type="button" className="btn btn-next btn-small" onClick={() => onChoose(c.id, which)}>
               {!c.applied ? 'Use this' : which === 'old' ? 'Keep it in' : 'OK, leave it out'}
             </button>
           </div>
@@ -199,7 +199,7 @@ export default function ReviewScreen(props: Props) {
 
       {replyPanel ?? (
         <div className="reply-cta">
-          <button type="button" className="btn btn-ghost" onClick={onOpenReply}>
+          <button type="button" className="btn btn-next" onClick={onOpenReply}>
             + Add client reply
           </button>
           <span className="hint">When the client answers your questions, paste the answer to settle open items.</span>
