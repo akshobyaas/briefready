@@ -1,0 +1,1304 @@
+{
+ "cafe/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "Building a simple site for a small cafe in Saraswathipuram called Bean There",
+   "quote": "We are opening a small cafe in Saraswathipuram called Bean There. Need a simple site"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Key features include a menu, location map, and table reservation",
+   "quote": "with menu and location map, and people should be able to reserve a table."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 6,
+   "statement": "Partner Kavya will provide the text",
+   "quote": "My partner Kavya will write the text."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget is ₹18,000",
+   "quote": "Budget 18k."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Site must be ready by 15th for the opening event on 20 January",
+   "quote": "Opening on 20 January so site must be ready by 15th."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "No login features required",
+   "quote": "No login stuff please."
+  },
+  {
+   "label": "Unclear",
+   "decision": 3,
+   "statement": "Instagram feed is uncertain",
+   "quote": "Also maybe instagram feed?",
+   "reason": "The word \"maybe\" makes it unclear whether the Instagram feed should be included.",
+   "question": "Would you like to include the Instagram feed on the site? (Choices: Yes, include it / No, leave it out)"
+  }
+ ],
+ "cafe/reply": [
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The website will have home, menu, and contact pages.",
+   "quote": "home, menu, contact."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "The Instagram feature is excluded.",
+   "quote": "skip the instagram thing."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 9,
+   "statement": "Two rounds of revisions are included.",
+   "quote": "2 revisions."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "The client will give final approval for everything.",
+   "quote": "I decide everything."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "The design should use warm brown colours, similar to the Blue Tokai website.",
+   "quote": "design should be warm brown colours, like blue tokai website."
+  }
+ ],
+ "driving/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "Building a website for a driving school named Safe Wheels in Hebbal.",
+   "quote": "i run a driving school in hebbal, name is Safe Wheels"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The website requires sections for course fees, timings, an enquiry form, and car photos.",
+   "quote": "want website with course fees, timings and enquiry form. customers also should see car photos."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "The project budget is ₹22,000.",
+   "quote": "budget 22k"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The deadline is 5th February, before a new batch starts on 10th February.",
+   "quote": "need it done before 5th feb coz new batch starts 10 feb"
+  }
+ ],
+ "driving/reply": [
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The website will have 4 pages: home, courses, fees, and contact.",
+   "quote": "5 pages. home, courses, fees, gallery, contact."
+  },
+  {
+   "label": "Excluded",
+   "decision": 2,
+   "statement": "The gallery page is excluded.",
+   "quote": "hmm forget the gallery actually."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "The client's brother Ravi will give final approval.",
+   "quote": "my brother ravi will finalize."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 6,
+   "statement": "The freelancer will write the text.",
+   "quote": "you write the text,"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 6,
+   "statement": "The client will send car photos by Monday.",
+   "quote": "i'll send car photos by monday"
+  }
+ ],
+ "sweets/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "Gupta Sweets is a sweet shop located in Indore.",
+   "quote": "mithai ki dukaan hai, Gupta Sweets, Indore mein."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "A website is needed.",
+   "quote": "Website chahiye"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The website should feature a menu and allow online ordering.",
+   "quote": "jisme menu ho aur log online order kar sake."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "UPI payment integration is required.",
+   "quote": "UPI payment bhi chahiye."
+  },
+  {
+   "label": "Unclear",
+   "decision": 4,
+   "statement": "The deadline is before Rakhi, but the exact date is not specified.",
+   "quote": "Rakhi se pehle live hona chahiye.",
+   "reason": "Rakhi dates vary each year and no specific calendar date was provided.",
+   "question": "What is the exact target date for the website to go live?"
+  },
+  {
+   "label": "Unclear",
+   "decision": 5,
+   "statement": "The budget is around 30,000 rupees.",
+   "quote": "budget 30 hazaar tak",
+   "reason": "Using 'tak' (up to) makes the exact budget figure flexible.",
+   "question": "Is your budget strictly capped at ₹30,000, or is there room for adjustment?"
+  }
+ ],
+ "sweets/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Online payments are excluded, orders will be taken via WhatsApp only",
+   "quote": "payment hata do, sirf WhatsApp pe order lenge."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The website will have 4 pages",
+   "quote": "4 page theek hai."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "The design look should be like Haldiram website",
+   "quote": "Haldiram jaisi website chahiye look mein."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The website must be ready by August 8",
+   "quote": "8 august tak ready chahiye"
+  }
+ ],
+ "grooming/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "Website for a pet grooming business named PawFect",
+   "quote": "need a webiste for my pet grooming bussiness PawFect"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Users should be able to book appointments and see prices",
+   "quote": "ppl shud be able to book appoinments and see prices"
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "No shopping cart needed",
+   "quote": "no shoping cart"
+  },
+  {
+   "label": "Unclear",
+   "decision": 3,
+   "statement": "Chat feature is uncertain",
+   "quote": "also chat maybe",
+   "reason": "The client used the word maybe, making it unclear whether they want the chat feature included or not.",
+   "question": "Would you like to include the chat feature on the website? (Yes / No)"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Launch by the 28th",
+   "quote": "launch by 28th"
+  }
+ ],
+ "grooming/reply": [
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "The budget is 25000.",
+   "quote": "budget is 25000."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "The chat feature is excluded.",
+   "quote": "drop the chat thing."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "There are 3 pages: home, services, contact.",
+   "quote": "3 pgs - home, services, contact."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "The design should have a similar look to petsworld.com.",
+   "quote": "my frnd has a site like petsworld.com, want similar look."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 9,
+   "statement": "1 revision is included.",
+   "quote": "1 revision enough"
+  }
+ ],
+ "ngo/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "The project is a website for a small NGO called Green Hands working on lake cleaning in Bengaluru.",
+   "quote": "We're a small NGO called Green Hands working on lake cleaning in Bengaluru. We'd like a website"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The website will include a donate button, volunteer sign-up form and an events calendar.",
+   "quote": "with a donate button, volunteer sign-up form and an events calendar."
+  },
+  {
+   "label": "Confirmed",
+   "decision": "other",
+   "statement": "The website should be in English and Kannada.",
+   "quote": "English and Kannada."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "The trustee Mrs. Shanta gives final approval for everything.",
+   "quote": "Our trustee Mrs. Shanta signs off on everything."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The website has to be live by 1 June for World Environment Day on 5 June.",
+   "quote": "World Environment Day is 5 June, so it has to be live by 1 June."
+  }
+ ],
+ "ngo/reply": [
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget is fixed at 40,000.",
+   "quote": "Budget is fixed at 40,000."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "No need for the events calendar.",
+   "quote": "No need for the events calendar"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "6 pages max.",
+   "quote": "6 pages max."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 11,
+   "statement": "Already have the domain greenhands.org.",
+   "quote": "We already have the domain greenhands.org."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "Colours are green and earthy brown.",
+   "quote": "Colours: green and earthy brown."
+  }
+ ],
+ "tiffin/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "An app for a tiffin service named Amma's Kitchen where customers choose weekly plans, pay online, and track delivery.",
+   "quote": "looking to get an app made for my tiffin service, Amma's Kitchen. customers choose weekly plan, pay online and track delivery."
+  },
+  {
+   "label": "Confirmed",
+   "decision": "other",
+   "statement": "Android platform only for the first version.",
+   "quote": "android only for now."
+  },
+  {
+   "label": "Unclear",
+   "decision": 5,
+   "statement": "The budget is stated as a range between 60k and 80k using words that leave it slightly open.",
+   "quote": "budget between 60k and 80k.",
+   "reason": "The client used the word between, which makes the exact target budget amount unclear.",
+   "question": "What is the exact target budget for this project? (Choices: ₹60,000, ₹70,000, ₹80,000)"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The first version needs to be completed in 6 weeks.",
+   "quote": "first version in 6 weeks"
+  }
+ ],
+ "tiffin/reply": [
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The screens are login, menu, plan, payment, and profile.",
+   "quote": "screens - login, menu, plan, payment, profile."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Remove delivery tracking because it is too costly.",
+   "quote": "remove the delivery tracking, too costly."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The deadline is 6 weeks.",
+   "quote": "6 weeks is fine."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "The budget is 70k.",
+   "quote": "go with 70k."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 6,
+   "statement": "The client will send the logo and photos this weekend.",
+   "quote": "I will send the logo and photos this weekend"
+  }
+ ],
+ "property/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "A simple website for a property dealer in whitefield to list flats for rent and sale.",
+   "quote": "i am a property dealer in whitefield. want simple website to list flats for rent and sale with photos and map."
+  },
+  {
+   "label": "Unclear",
+   "decision": 1,
+   "statement": "The website is described as simple.",
+   "quote": "want simple website",
+   "reason": "The word simple is vague and does not specify the exact scope or structure.",
+   "question": "What specifically do you mean by simple? Would you like a single-page scrolling site or multiple pages?"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Features include photos, a map, and an inquiry form where people fill their details for a callback.",
+   "quote": "with photos and map. people fill form and i call them."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Online payments are not needed.",
+   "quote": "dont want online payment."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Deadline is within 10 days.",
+   "quote": "need within 10 days."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget limit is ₹15,000.",
+   "quote": "15k is my limit"
+  }
+ ],
+ "property/reply": [
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The deadline is 3 weeks.",
+   "quote": "actually make it 3 weeks"
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Remove the map feature.",
+   "quote": "remove the map."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Add a WhatsApp button feature.",
+   "quote": "add whatsapp button instead."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The pages include home, listings, and contact.",
+   "quote": "home, listings, and contact pages."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "The client will check and approve.",
+   "quote": "i will check and approve."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "The design direction uses dark blue and white.",
+   "quote": "dark blue and white"
+  }
+ ],
+ "wedding/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "A one-page wedding invite website for getting married",
+   "quote": "one page invite website"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Includes story, photo gallery, venue map, and RSVP form",
+   "quote": "our story, photo gallery, venue map and RSVP form."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Go-live date is 20 Jan for sending to guests, with the wedding event on 14 Feb",
+   "quote": "Getting married on 14 Feb! Want a one page invite website with our story, photo gallery, venue map and RSVP form. Should be up by 20 Jan"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget is ₹8,000",
+   "quote": "Budget 8k"
+  }
+ ],
+ "wedding/reply": [
+  {
+   "label": "Excluded",
+   "decision": 2,
+   "statement": "Skip the gallery",
+   "quote": "scrap the gallery"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "RSVP should go to email",
+   "quote": "rsvp should go to my email"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "Colours are pink and gold",
+   "quote": "colours pink and gold"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "Both the client and fiance will approve",
+   "quote": "me and my fiance both will approve"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 9,
+   "statement": "2 rounds of revisions included",
+   "quote": "2 rounds ok"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 6,
+   "statement": "Text is ready and will be sent tomorrow",
+   "quote": "text is ready already, will send tomorrow"
+  }
+ ],
+ "physio/reply": [
+  {
+   "label": "Excluded",
+   "decision": "other",
+   "statement": "Blog is not required now",
+   "quote": "blog not required now."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget is 35k final",
+   "quote": "35k final."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "Pages include home, about, services, book, and contact",
+   "quote": "pages: home, about, services, book, contact."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "Design reference is the apollo clinic website but simpler",
+   "quote": "like the apollo clinic website but simpler."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 6,
+   "statement": "Assistant sends the text by Friday",
+   "quote": "my assistant sends the text by friday."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Login not needed for patients",
+   "quote": "login not needed for patients"
+  }
+ ],
+ "boutique/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "An online shop is being built for the boutique Rangoli Threads.",
+   "quote": "we already have an instagram page for our boutique Rangoli Threads, now want proper online shop."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The store will include cash on delivery and UPI for payments.",
+   "quote": "cash on delivery + upi."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The store will have about 60 products.",
+   "quote": "around 60 products."
+  },
+  {
+   "label": "Unclear",
+   "decision": 3,
+   "statement": "The client wants a wishlist if possible.",
+   "quote": "wishlist if possible.",
+   "reason": "The phrase 'if possible' makes it uncertain whether this feature is mandatory or optional.",
+   "question": "Would you like the wishlist feature to be included for sure, or should we leave it out if time is tight? Options: Definitely include / Optional"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The Diwali sale starts on 1 Nov.",
+   "quote": "diwali sale starts 1 nov"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The store should be ready by mid october.",
+   "quote": "store should be ready by mid october"
+  }
+ ],
+ "physio/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "Dr Meena physiotherapy clinic in Mysore",
+   "quote": "Dr Meena here, physiotherapy clinic in Mysore."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Online appointment booking slots for patients",
+   "quote": "Patients should be able to book appointment slots online."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Blog section for tips",
+   "quote": "Also blog for tips."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Website must go live on or before the 10th",
+   "quote": "Site must go live on or before the 10th."
+  },
+  {
+   "label": "Unclear",
+   "decision": 5,
+   "statement": "Budget is approximately 35k",
+   "quote": "Budget approx 35k",
+   "reason": "The budget is described as approximately 35k rather than a fixed amount.",
+   "question": "Is your budget strictly fixed at ₹35,000, or is there a specific range you can share?"
+  }
+ ],
+ "boutique/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Wishlist feature is excluded",
+   "quote": "leave the wishlist."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Product count is exactly 60",
+   "quote": "exactly 60 products."
+  },
+  {
+   "label": "Unclear",
+   "decision": 5,
+   "statement": "Budget is stated as 50k",
+   "quote": "budget 50k.",
+   "reason": "The budget uses the word '50k' which can be interpreted vaguely regarding the exact amount or currency range.",
+   "question": "Is the budget exactly ₹50,000?"
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Cash on delivery (COD) is excluded",
+   "quote": "cod also not needed,"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Payment method is restricted to UPI only",
+   "quote": "only upi."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "Design reference is Nykaa Fashion",
+   "quote": "reference - nykaa fashion."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 9,
+   "statement": "3 revisions are included",
+   "quote": "3 revisions."
+  },
+  {
+   "label": "Unclear",
+   "decision": 11,
+   "statement": "Hosting provider is questioned",
+   "quote": "who will do hosting?",
+   "reason": "It is a question asking who will handle the hosting rather than a definite decision.",
+   "question": "Would you like me to handle the hosting, or do you already have a host?"
+  }
+ ],
+ "homestay/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "A website for a homestay called Misty Hills in Coorg",
+   "quote": "Coorg alli namma homestay ide, Misty Hills antha. Ondu website beku"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Rooms photos, price, and booking form are required",
+   "quote": "rooms photos, price mattu booking form irbeku"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Must be ready by January 26",
+   "quote": "January 26 olage ready agbeku."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget is 20,000",
+   "quote": "Budget 20 savira."
+  }
+ ],
+ "homestay/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "The client does not want a map.",
+   "quote": "map beda"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The booking form is a key feature.",
+   "quote": "booking form saaku"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "Four pages are required: home, rooms, gallery, and contact.",
+   "quote": "4 page saaku - home, rooms, gallery, contact"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "The design should look like Airbnb.",
+   "quote": "design airbnb tara irli"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "The client will give final approval.",
+   "quote": "naane approve maadtini"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 9,
+   "statement": "Two rounds of changes are included.",
+   "quote": "2 sala change maadbahudu"
+  }
+ ],
+ "kannada/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "Building a website for a hotel",
+   "quote": "ನಮ್ಮ ಹೋಟೆಲ್‌ಗೆ ಒಂದು ವೆಬ್‌ಸೈಟ್ ಬೇಕು."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Includes a menu and table booking feature",
+   "quote": "ಮೆನು ಮತ್ತು ಟೇಬಲ್ ಬುಕಿಂಗ್ ಇರಬೇಕು."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "No online payments",
+   "quote": "ಆನ್‌ಲೈನ್ ಪೇಮೆಂಟ್ ಬೇಡ."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget is ₹25,000",
+   "quote": "ಬಜೆಟ್ 25 ಸಾವಿರ."
+  }
+ ],
+ "kannada/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Table booking is not needed",
+   "quote": "ಟೇಬಲ್ ಬುಕಿಂಗ್ ಬೇಡ."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Must be live by February 5",
+   "quote": "ಫೆಬ್ರವರಿ 5 ರೊಳಗೆ ಬೇಕು."
+  },
+  {
+   "label": "Unclear",
+   "decision": 2,
+   "statement": "Needs 4 pages, but the specific pages are not named",
+   "quote": "4 pages saaku.",
+   "reason": "The client requested 4 pages, but did not specify which pages they should be.",
+   "question": "Which 4 pages do you need (e.g., Home, About, Menu, Contact)?"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "Design colors are red and gold",
+   "quote": "colours red and gold."
+  }
+ ],
+ "furniture/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "A website for a furniture showroom in Hubli called Woodcraft",
+   "quote": "My dad runs a furniture showroom in Hubli called Woodcraft. We want a website"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Includes a product catalogue and an enquiry form",
+   "quote": "with a product catalogue, enquiry form"
+  },
+  {
+   "label": "Unclear",
+   "decision": 3,
+   "statement": "A 3d room viewer is included as a maybe feature",
+   "quote": "and maybe a 3d room viewer.",
+   "reason": "The client used 'maybe', making it uncertain if this feature is actually required.",
+   "question": "Would you like to include the 3d room viewer or skip it for now? (Include / Skip)"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Deadline is before 8 March for the shop anniversary on 12 March",
+   "quote": "Shop anniversary is on 12 March, must be online before the 8th."
+  },
+  {
+   "label": "Unclear",
+   "decision": 5,
+   "statement": "Budget is around 30-40k",
+   "quote": "Around 30-40k.",
+   "reason": "The budget is described as 'Around', which is vague.",
+   "question": "Could you please confirm the exact budget or final range?"
+  }
+ ],
+ "furniture/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Drop the 3D viewer feature",
+   "quote": "ditch the 3d viewer"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "The budget is 35k",
+   "quote": "35k is ok."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "There are 4 pages: home, catalogue, about us, contact",
+   "quote": "4 pages: home, catalogue, about us, contact."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "Look and feel similar to Urban Ladder",
+   "quote": "Look and feel similar to urban ladder."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "Dad will give final approval",
+   "quote": "Dad will sign off."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Do not need the enquiry form",
+   "quote": "don't need the enquiry form"
+  }
+ ],
+ "yogi/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "A webpage is needed for music classes teaching guitar and keyboard",
+   "quote": "need webpage for my music classes, guitar n keyboard."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Students can register online and pay fees",
+   "quote": "student can register online n pay fees."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "The budget is 12k",
+   "quote": "12k budget."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The deadline is before the start date of the new term on 1st June",
+   "quote": "start date of new term 1st june so b4 that."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "No blog",
+   "quote": "no blog"
+  }
+ ],
+ "yogi/reply": [
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The website will consist of only 1 page.",
+   "quote": "1 page only is fine."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Fee payment feature is excluded because they pay cash.",
+   "quote": "take out the fee payment, they pay cash."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "The design theme should be green.",
+   "quote": "green theme."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 9,
+   "statement": "A maximum of 2 changes are included.",
+   "quote": "changes max 2 times."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The phone number should be displayed on top.",
+   "quote": "my number should show on top"
+  }
+ ],
+ "travel/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "The project is a website for a travel agency named Hill Trails.",
+   "quote": "We're a travel agency named Hill Trails. Looking for a site to show tour packages, customer reviews and a trip calendar."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The site needs to feature tour packages, customer reviews, a trip calendar, and an agent login area.",
+   "quote": "Looking for a site to show tour packages, customer reviews and a trip calendar. Login for agents too."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The project deadline is one month.",
+   "quote": "Should be done in a month."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "The budget for the project is ₹60,000.",
+   "quote": "Our budget is 60 thousand."
+  }
+ ],
+ "travel/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "The project will not include a calendar.",
+   "quote": "no calendar"
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "The project will not include an agent login.",
+   "quote": "no agent login"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The website will consist of home, packages, reviews, and contact pages.",
+   "quote": "pages would be home, packages, reviews, contact"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "Design inspiration should be taken from the Thrillophilia website.",
+   "quote": "inspired by the thrillophilia site"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 9,
+   "statement": "The project includes two revisions.",
+   "quote": "2 revisions"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "The client and their co-founder will provide final approval.",
+   "quote": "me and my co founder will decide together"
+  }
+ ],
+ "hindi/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "A website for a bakery named Meetha Ghar",
+   "quote": "मुझे अपनी बेकरी के लिए वेबसाइट चाहिए, नाम है मीठा घर।"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Menu and photo gallery required",
+   "quote": "मेनू और फोटो गैलरी चाहिए।"
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "No login feature needed",
+   "quote": "लॉगिन नहीं चाहिए।"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget is ₹20,000",
+   "quote": "बजट 20 हजार है।"
+  }
+ ],
+ "hindi/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Gallery is excluded from the first version",
+   "quote": "गैलरी हटा दो।"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "There are 3 pages: home, menu, and contact",
+   "quote": "3 पेज - होम, मेनू, संपर्क।"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Must be ready by 10 March",
+   "quote": "10 मार्च तक तैयार चाहिए।"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "The client will give final approval themselves",
+   "quote": "मैं खुद अप्रूव करूंगा।"
+  }
+ ],
+ "turf/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "Cricket turf near Electronic City called Boundary Box",
+   "quote": "We have a cricket turf near Electronic City, name - Boundary Box."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Customers can check free slots and reserve the ground",
+   "quote": "Customers should be able to check free slots and reserve the ground"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Pay advance by gpay",
+   "quote": "pay advance by gpay."
+  },
+  {
+   "label": "Unclear",
+   "decision": 2,
+   "statement": "Tournament page might be needed",
+   "quote": "Also perhaps a tournament page.",
+   "reason": "The word perhaps makes it uncertain whether the tournament page is definitely required.",
+   "question": "Would you like to include the tournament page for sure? (Yes / No)"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Must go live by 25th",
+   "quote": "Must go live by 25th."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget maximum 45k",
+   "quote": "Budget max 45k."
+  }
+ ],
+ "turf/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Cut the tournament feature for now.",
+   "quote": "cut the tournament stuff for now."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Remove the advance payment feature.",
+   "quote": "remove the advance payment also, we take cash."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The pages are home, slots, rules, and contact us.",
+   "quote": "pages - home, slots, rules, contact us."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 7,
+   "statement": "Design direction is black and neon green, in the same style as the Playo app.",
+   "quote": "black and neon green, same style as playo app."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "Manager Suresh will give final approval.",
+   "quote": "my manager Suresh will give final ok"
+  }
+ ],
+ "tailor/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "The user is a tailor with a small shop and wants a simple website",
+   "quote": "mai tailor hu, chhoti si dukaan hai. ek simple website banani hai"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "The website will include photos and a WhatsApp button",
+   "quote": "jisme photos aur whatsapp button ho"
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Login functionality is not needed",
+   "quote": "login ki zarurat nahi."
+  },
+  {
+   "label": "Unclear",
+   "decision": 5,
+   "statement": "The budget is around 10-12 thousand",
+   "quote": "10-12 hazar tak.",
+   "reason": "The phrase 'tak' makes the budget amount open-ended rather than a firm fixed figure.",
+   "question": "Is your exact budget fixed at ₹10,000 to ₹12,000, or is it flexible?"
+  },
+  {
+   "label": "Unclear",
+   "decision": 4,
+   "statement": "The website should be ready before Diwali",
+   "quote": "diwali se pehle",
+   "reason": "Diwali dates vary each year and no specific calendar date or year is provided.",
+   "question": "What is the exact target date for the website to be ready before Diwali?"
+  }
+ ],
+ "tailor/reply": [
+  {
+   "label": "Confirmed",
+   "decision": 6,
+   "statement": "The client will send the photos.",
+   "quote": "photos hum bhej denge."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "Three pages are needed: home, kaam, and contact.",
+   "quote": "3 page kaafi hai - home, kaam, contact."
+  },
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Exclude the WhatsApp button.",
+   "quote": "whatsapp button rehne do"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Keep the call button.",
+   "quote": "sirf call button."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The website needs to be live by 20 october.",
+   "quote": "20 october tak chahiye"
+  }
+ ],
+ "library/request": [
+  {
+   "label": "Confirmed",
+   "decision": 1,
+   "statement": "Our housing society library needs a small site.",
+   "quote": "Our housing society library needs a small site."
+  },
+  {
+   "label": "Unclear",
+   "decision": 2,
+   "statement": "The client wants a small site, but the exact pages or screens are not specified.",
+   "quote": "Our housing society library needs a small site. Members search books, see new arrivals, and maybe reserve a book.",
+   "reason": "It mentions features like searching books and new arrivals, but does not list the specific pages or screens needed.",
+   "question": "Which pages or screens would you like on the site? (e.g., Home, Catalog, New Arrivals, Member Profile)"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 3,
+   "statement": "Members search books and see new arrivals.",
+   "quote": "Members search books, see new arrivals"
+  },
+  {
+   "label": "Unclear",
+   "decision": 3,
+   "statement": "The client mentions that members might reserve a book, which is vague.",
+   "quote": "maybe reserve a book",
+   "reason": "Using the word 'maybe' makes it uncertain whether book reservation is a required feature.",
+   "question": "Would you like to include the book reservation feature or leave it out? Choices: 1. Yes, include it, 2. No, skip it for now"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 8,
+   "statement": "Treasurer approves the spend.",
+   "quote": "Treasurer approves the spend."
+  },
+  {
+   "label": "Unclear",
+   "decision": 7,
+   "statement": "The client stated the site should be 'Nothing fancy', which is vague for design direction.",
+   "quote": "Nothing fancy.",
+   "reason": "The phrase 'nothing fancy' is open-ended and does not specify a clear design style, colors, or layout.",
+   "question": "What kind of visual style do you prefer? (e.g., clean and minimalist, professional and structured, warm and traditional)"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 5,
+   "statement": "Budget is 9,000.",
+   "quote": "Budget 9,000."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "Annual general meeting is on 30 March and we want to show it there.",
+   "quote": "Annual general meeting is on 30 March and we want to show it there."
+  }
+ ],
+ "library/reply": [
+  {
+   "label": "Excluded",
+   "decision": 3,
+   "statement": "Book reserving is excluded.",
+   "quote": "no need for reserving books."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 2,
+   "statement": "The pages included are home, search, new arrivals, and contact.",
+   "quote": "home, search, new arrivals and contact pages."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 4,
+   "statement": "The website must go live before 28 March.",
+   "quote": "live before 28 march."
+  },
+  {
+   "label": "Confirmed",
+   "decision": 9,
+   "statement": "One round of changes is included.",
+   "quote": "1 round of changes is enough"
+  },
+  {
+   "label": "Confirmed",
+   "decision": 6,
+   "statement": "The secretary will write the content.",
+   "quote": "secretary will write the content"
+  }
+ ]
+}

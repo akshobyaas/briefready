@@ -75,6 +75,7 @@ npm run dev               # http://localhost:5173
 npm test             # unit tests (Vitest): rules, evidence checker, reply loop, score, finish lines, storage...
 npm run test:e2e     # end-to-end tests (Playwright) against the production build
 npm run ai:timing    # optional: measure real Gemini calls (needs a key in .env)
+npm run pairs        # optional: print the review of every request + reply pair (add `-- ai` for the real AI)
 npm run build        # type-check and build to dist/
 ```
 
