@@ -80,4 +80,6 @@ export interface Notice {
   warn?: boolean;
   /** Offer a "Try AI review again" button (the AI review was unavailable). */
   retry?: boolean;
+  /** The AI is still improving this result. */
+  pending?: boolean;
 }

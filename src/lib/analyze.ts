@@ -7,7 +7,7 @@ import { CHECKLIST, coveringKeyword, getItem, isCovered, mentionedQuestion, says
 import { verifyPoints } from './evidence';
 import { findQuote, normalize } from './normalize';
 import { isNegationWord } from './negation';
-import { amountCount, budgetQuestion, featureKeys, runRules, vagueDetails } from './ruleEngine';
+import { amountCount, budgetQuestion, featureKeys, parseAmounts, runRules, vagueDetails } from './ruleEngine';
 import { findVagueMatches } from './vagueWords';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
@@ -139,8 +139,31 @@ export function excludedWins(points: Point[], clientText: string): Point[] {
   });
 }
 
+const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+
+/**
+ * Two different budgets in one message ("Budget 15k ... we can spend 25k") are never both Confirmed:
+ * each becomes Unclear with "Which is final: ₹15,000 or ₹25,000?".
+ */
+export function twoBudgets(points: Point[]): Point[] {
+  const figures = new Map<string, string>();
+  for (const p of points) {
+    if (p.label !== 'Confirmed' || p.decision !== 5) continue;
+    const a = parseAmounts(p.quote);
+    if (a) figures.set(a.join('-'), a.length === 2 ? `${inr(a[0])}–${a[1].toLocaleString('en-IN')}` : inr(a[0]));
+  }
+  if (figures.size < 2) return points;
+  const [x, y] = [...figures.values()];
+  const question = `Which is final: ${x} or ${y}?`;
+  return points.map((p) =>
+    p.label === 'Confirmed' && p.decision === 5 && parseAmounts(p.quote)
+      ? { ...p, label: 'Unclear' as const, sticky: true, statement: `Budget: two different figures (${p.quote})`, reason: 'Two different budgets in one message.', question }
+      : p,
+  );
+}
+
 export function buildAnalysis(clientText: string, allPoints: Point[], ignored: string[], mode: Analysis['mode']): Analysis {
-  const points = dedupeUnclear(excludedWins(allPoints, clientText), clientText);
+  const points = dedupeUnclear(twoBudgets(excludedWins(allPoints, clientText)), clientText);
   const decisions = computeDecisions(points, clientText);
   const missing = decisions.filter((d) => d.status === 'missing').map((d) => d.item);
   const settledCount = decisions.filter((d) => d.status === 'settled').length;
@@ -182,7 +205,10 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
     // replace the AI's question when it asks about currency, or when the quote has one figure (a range
     // counts once); with two figures ("40-50k but my partner says 30k max") the AI's own question is kept
     if (p.label === 'Unclear' && p.decision === 5 && (aboutCurrency || amountCount(p.quote) <= 1)) p.question = budgetQuestion(p.quote);
-    else if (p.label === 'Unclear' && aboutCurrency) p.question = typeof p.decision === 'number' ? getItem(p.decision).question : undefined;
+    // the checklist's own question when there is one (AI wording drifted: "Which year's Diwali?"); AI
+    // wording only for points the checklist does not cover, and for budgets with two figures
+    else if (p.label === 'Unclear' && typeof p.decision === 'number' && p.decision !== 5) p.question = getItem(p.decision).question;
+    else if (p.label === 'Unclear' && aboutCurrency) p.question = undefined;
     const q = normalize(p.quote);
     // quoting ignored instructions, or "budget not discussed" (that decision stays Missing), or an
     // "Excluded" point that only says something is not there yet ("We don't have a logo yet"): that is

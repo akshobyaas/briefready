@@ -8,20 +8,35 @@
 
 import { MAX_CONTEXT } from '../src/lib/aiContract.js';
 import { analyzeWithGemini } from '../src/lib/gemini.js';
+import { RateLimiter } from '../src/lib/rateLimit.js';
 
 const MIN_CHARS = 10;
 const MAX_CHARS = 5000;
 
-function json(body: unknown, status = 200): Response {
+function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra },
   });
+}
+
+/** 20 AI reviews per 10 minutes per visitor (per server instance). Above that the app uses its rules. */
+const limiter = new RateLimiter(20, 10 * 60_000);
+
+/** The visitor's address as Vercel passes it; only kept in memory for the rate limit, never logged. */
+function visitorOf(request: Request): string {
+  const fwd = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return fwd || request.headers.get('x-real-ip') || 'unknown';
 }
 
 export async function POST(request: Request): Promise<Response> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return json({ error: 'AI review is not set up on this server (GEMINI_API_KEY is missing).' }, 503);
+
+  const limit = limiter.take(visitorOf(request));
+  if (!limit.ok) {
+    return json({ error: 'Too many AI reviews in a short time.', rateLimited: true }, 429, { 'Retry-After': String(limit.retryAfterS) });
+  }
 
   let text: unknown;
   let context: unknown;

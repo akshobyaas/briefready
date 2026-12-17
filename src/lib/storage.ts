@@ -30,7 +30,7 @@ const PointSchema = z.object({
 
 const SentSchema = z.object({ text: z.string(), decision: DecisionRefSchema.nullable(), pointId: z.string().optional(), finish: z.string().optional() });
 
-const NoticeSchema = z.object({ text: z.string(), warn: z.boolean().optional(), retry: z.boolean().optional() });
+const NoticeSchema = z.object({ text: z.string(), warn: z.boolean().optional(), retry: z.boolean().optional(), pending: z.boolean().optional() });
 
 const MessageSchema = z.object({
   index: z.number().int().min(0).max(5),

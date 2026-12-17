@@ -38,14 +38,14 @@ describe('budget hedges', () => {
     expect(budget.map((p) => [p.label, p.quote]), dump(t)).toEqual([['Unclear', quote]]);
   });
 
-  it('keeps the AI question when the quote has two different figures', () => {
+  it('asks which of two different figures is final (Round 3: never both Confirmed)', () => {
     const text = 'Need a website. Budget 40-50k but my partner says 30k max.';
     const ai: Point = {
       id: '', label: 'Unclear', decision: 5, statement: 'Two budgets', quote: 'Budget 40-50k but my partner says 30k max', source: 'ai',
       reason: 'Two figures.', question: 'Which budget is right: ₹40,000–50,000 or ₹30,000?',
     };
     const { analysis } = analyzeWithAi(text, [ai]);
-    expect(analysis.questions.find((q) => q.decision === 5)?.text).toBe('Which budget is right: ₹40,000–50,000 or ₹30,000?');
+    expect(analysis.questions.find((q) => q.decision === 5)?.text).toBe('Which is final: ₹40,000–50,000 or ₹30,000?');
   });
 });
 

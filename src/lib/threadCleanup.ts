@@ -64,3 +64,8 @@ export function clientLines(thread: Thread, client: string): string {
     .map((m) => m.text)
     .join('\n');
 }
+
+/** True when every speaker in the chat looks like the freelancer ("Me", "You"): no client lines to read. */
+export function isOnlySelf(thread: Thread): boolean {
+  return thread.speakers.length > 0 && thread.speakers.every((s) => SELF_NAMES.test(s));
+}
