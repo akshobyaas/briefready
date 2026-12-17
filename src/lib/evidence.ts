@@ -34,9 +34,17 @@ export function verifyPoints(points: Point[], clientText: string): EvidenceResul
   const { norm } = normalizeWithMap(clientText);
   const kept: Point[] = [];
   const dropped: Point[] = [];
-  for (const point of points) {
-    const q = normalize(point.quote ?? '');
-    const at = q ? indexOfQuote(norm, q) : -1;
+  for (const given of points) {
+    let point = given;
+    let q = normalize(point.quote ?? '');
+    let at = q ? indexOfQuote(norm, q) : -1;
+    if (at < 0) {
+      // only the mark at the end differs ("।" copied as "。", a full stop added): the words still have to match
+      const quote = (point.quote ?? '').replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '');
+      q = normalize(quote);
+      at = q ? indexOfQuote(norm, q) : -1;
+      if (at >= 0) point = { ...point, quote };
+    }
     if (at < 0) {
       dropped.push(point);
       continue;

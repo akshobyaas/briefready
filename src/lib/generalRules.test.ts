@@ -105,6 +105,23 @@ describe('Hindi and Kannada script', () => {
   });
 });
 
+describe('what the live AI got slightly wrong', () => {
+  it('a different mark at the end of a quote does not lose the point', () => {
+    const t = 'गैलरी हटा दो। 10 मार्च तक तैयार चाहिए। Budget 20k';
+    const { kept, dropped } = verifyPoints(ai([{ label: 'Excluded', decision: 3, quote: 'गैलरी हटा दो。' }, { decision: 4, quote: '10 मार्च तक तैयार चाहिए。' }, { decision: 5, quote: 'Budget 30k.' }]), t);
+    expect(kept.map((p) => p.quote)).toEqual(['गैलरी हटा दो', '10 मार्च तक तैयार चाहिए']);
+    expect(dropped).toHaveLength(1);
+  });
+  it.each(['Rakhi se pehle live hona chahiye', 'live before the Onam festival', 'ready before Eid'])('a festival without a date is not a deadline: %s', (quote) => {
+    const { analysis } = analyzeWithAi(`Need a website for my shop. ${quote}.`, ai([{ decision: 4, quote }]));
+    expect(analysis.decisions[3].status).toBe('unclear');
+  });
+  it('a date in another script stays Confirmed', () => {
+    const { analysis } = analyzeWithAi('वेबसाइट 10 मार्च तक तैयार चाहिए।', ai([{ decision: 4, quote: '10 मार्च तक तैयार चाहिए।', statement: 'Ready by 10 March' }]));
+    expect(analysis.decisions[3].status).toBe('settled');
+  });
+});
+
 describe('spelling', () => {
   it('reads common misspellings but leaves real words alone', () => {
     expect(fixTypos('need a webiste for my bussiness').text).toBe('need a website for my business');

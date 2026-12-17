@@ -330,6 +330,10 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   // an AI Confirmed point with a vague word ("Around 30 products to start", "SEO friendly") is Unclear
   const aiReady = aiKept.map((p) => {
     if (p.label !== 'Confirmed') return p;
+    // "before Rakhi", "by the festival season": no date in it, so it is asked about
+    if (p.decision === 4 && !hasDate(readable(p))) {
+      return { ...p, label: 'Unclear' as const, reason: 'No actual date. Ask for the date and the event behind it.', question: getItem(4).question };
+    }
     const vague = findVagueMatches(p.quote);
     if (!vague.length) return p;
     const d = vagueDetails(vague[0]);
@@ -489,6 +493,13 @@ const CONCRETE_RE = new RegExp(
   ].join('|'),
   'i',
 );
+
+const DATE_WORD_RE = new RegExp(
+  `\\d|(?<![\\p{L}])(?:${MONTHS}|${WEEKDAYS}|today|tonight|tomorrow|christmas|new\\s+year|(?:${NUMS})\\s+(?:days?|weeks?|months?)|(?:this|end\\s+of(?:\\s+the)?|next)\\s+(?:week|weekend|month|year)|no\\s+(?:rush|hurry|deadline)|flexible|any\\s?time)(?![\\p{L}])`,
+  'iu',
+);
+/** True when a deadline names a date, a duration, or says there is none. */
+const hasDate = (text: string) => DATE_WORD_RE.test(text);
 
 /** True when the quote holds a concrete value: a date, a duration, a ₹ amount or a page count. */
 export function hasConcreteValue(quote: string): boolean {
