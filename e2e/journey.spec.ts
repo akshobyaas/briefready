@@ -81,7 +81,7 @@ test.describe('main journey: paste, review, edit, copy, add reply, copy follow-u
     // rules result straight away, while the AI works
     await expect(readiness(page)).toBeVisible();
     await expect(page.locator('.notice-pending')).toContainText('Improving with AI');
-    await expect(page.locator('.paste-form button[type="submit"]')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Review request' })).toBeEnabled();
     await expect(page.getByText(/Improved with AI/)).toBeVisible({ timeout: 8000 });
     await expect(page.locator('.notice-pending')).toHaveCount(0);
   });

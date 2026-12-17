@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { AI_WAIT_MS } from '../lib/aiClient';
 import { EXAMPLES } from '../lib/examples';
 import { MAX_CHARS } from '../lib/inputCheck';
 import type { Thread } from '../lib/threadCleanup';
@@ -13,13 +12,13 @@ interface Props {
   client: string | null;
   onClientChange: (speaker: string) => void;
   error: string | null;
-  /** True while the AI review is running. */
-  busy: boolean;
+  /** True while the AI improves the review in the background. Never blocks the button. */
+  improving: boolean;
   onReview: () => void;
 }
 
 export default function PasteScreen(props: Props) {
-  const { text, onTextChange, privateMode, onPrivateModeChange, thread, client, onClientChange, error, busy, onReview } = props;
+  const { text, onTextChange, privateMode, onPrivateModeChange, thread, client, onClientChange, error, improving, onReview } = props;
   const [showExamples, setShowExamples] = useState(false);
   const count = text.length;
 
@@ -97,18 +96,18 @@ export default function PasteScreen(props: Props) {
         )}
 
         <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>
-            {busy ? 'Improving with AI…' : 'Review request'}
+          <button type="submit" className="btn btn-primary">
+            Review request
           </button>
           <button type="button" className="btn btn-ghost" aria-expanded={showExamples} onClick={() => setShowExamples((v) => !v)}>
             Try an example
           </button>
         </div>
 
-        {busy && (
+        {improving && (
           <p className="progress" role="status">
             <span className="spinner" aria-hidden="true" />
-            Improving with AI… (up to {AI_WAIT_MS / 1000} s). The built-in rules result is already shown.
+            Improving with AI…
           </p>
         )}
 

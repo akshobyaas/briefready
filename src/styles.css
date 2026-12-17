@@ -659,11 +659,6 @@ h3 {
   color: var(--ink);
 }
 
-.notice-with-action .btn:disabled {
-  cursor: progress;
-  color: var(--graphite);
-}
-
 /* Phones: original request first (pinned), then the points, then questions and checklist */
 .review-grid {
   display: flex;

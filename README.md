@@ -16,7 +16,7 @@ The one rule it never breaks: **it doesn't invent requirements.** If the client 
 ## Features
 
 - **Paste anything:** a single message, a WhatsApp chat export or typed call notes. WhatsApp timestamps are removed. You pick which speaker is the client, and only the client's messages count as evidence.
-- **Results straight away:** the built-in rules show a full review at once; when AI is on, the review is then improved with AI in the background ("Improving with AI…"). If the AI is slow, down or busy, the rules result stays, with a notice.
+- **Results straight away:** the built-in rules show a full review at once; when AI is on, the review is then improved with AI in the background ("Improving with AI…"). You can keep working meanwhile: reviewing again or adding a reply cancels the running AI call, and a late answer is ignored. If the AI is slow, down or busy, the rules result stays, with a notice.
 - **Weighted readiness score (out of 100):** each of the 12 decisions has a weight based on how much it can change price, timeline or scope. Tap the score to see every decision's weight and state. Three bars show how settled price, timeline and scope are, and **Ask this first** names the single question that would help most. "Ready to quote" still needs all 5 blockers confirmed, whatever the score. The weights are a guide, not a scientific measure.
 - **Client reply loop:**
   - **Add client reply** after sending the questions. Numbered answers ("1. 5 pages 2. under 10k") are matched to the questions you sent, in order; free text goes through the same rules, AI and evidence checks as the request.

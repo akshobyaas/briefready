@@ -23,7 +23,6 @@ interface Props {
   /** Every blocker is settled (finish lines are then included by default). */
   ready: boolean;
   onAddReply: () => void;
-  busy: boolean;
 }
 
 /** Textarea that grows with its content. */
@@ -56,7 +55,7 @@ function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 let nextId = 1;
 const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
-export default function BriefScreen({ brief, onChange, points, messages, activeIds, onActivate, onCopied, onAddReply, busy, finish, includeFinish, onIncludeFinish, ready }: Props) {
+export default function BriefScreen({ brief, onChange, points, messages, activeIds, onActivate, onCopied, onAddReply, finish, includeFinish, onIncludeFinish, ready }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -333,7 +332,7 @@ export default function BriefScreen({ brief, onChange, points, messages, activeI
             Copy follow-up
           </button>
         )}
-        <button type="button" className="btn btn-ghost" onClick={onAddReply} disabled={busy}>
+        <button type="button" className="btn btn-ghost" onClick={onAddReply}>
           + Add client reply
         </button>
         <p className="toast" role="status" aria-live="polite">

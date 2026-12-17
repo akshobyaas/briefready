@@ -17,8 +17,6 @@ interface Props {
   onOpenBrief: () => void;
   /** Re-runs only the AI step (offered when the AI review was unavailable). */
   onRetryAi?: () => void;
-  /** True while an AI review or a reply is being read. */
-  busy?: boolean;
   onChoose: (conflictId: string, choice: Choice) => void;
   /** The "Add client reply" panel when open, else null. */
   replyPanel: ReactNode;
@@ -57,7 +55,7 @@ function SourceBadge({ p }: { p: Point }) {
 }
 
 export default function ReviewScreen(props: Props) {
-  const { view, messages, notices, activeIds, onActivate, onOpenBrief, onRetryAi, busy = false, onChoose, replyPanel, onOpenReply, onCopyFollowUp, copyStatus, score, previousScore } = props;
+  const { view, messages, notices, activeIds, onActivate, onOpenBrief, onRetryAi, onChoose, replyPanel, onOpenReply, onCopyFollowUp, copyStatus, score, previousScore } = props;
   const { analysis } = view;
   const replies = messages.length - 1;
   const askFirst = score.askFirst;
@@ -141,14 +139,8 @@ export default function ReviewScreen(props: Props) {
         ) : n.retry && onRetryAi ? (
           <div key={n.text} className="notice notice-warn notice-with-action" role="alert">
             <p>{n.text}</p>
-            <button type="button" className="btn btn-ghost btn-small" onClick={onRetryAi} disabled={busy} aria-busy={busy}>
-              {busy ? (
-                <>
-                  <span className="spinner" aria-hidden="true" /> Checking with AI…
-                </>
-              ) : (
-                'Try AI review again'
-              )}
+            <button type="button" className="btn btn-ghost btn-small" onClick={onRetryAi}>
+              Try AI review again
             </button>
           </div>
         ) : (
@@ -205,7 +197,7 @@ export default function ReviewScreen(props: Props) {
 
       {replyPanel ?? (
         <div className="reply-cta">
-          <button type="button" className="btn btn-ghost" onClick={onOpenReply} disabled={busy}>
+          <button type="button" className="btn btn-ghost" onClick={onOpenReply}>
             + Add client reply
           </button>
           <span className="hint">When the client answers your questions, paste the answer to settle open items.</span>

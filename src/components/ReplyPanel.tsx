@@ -5,16 +5,15 @@ import { MAX_REPLIES } from '../lib/reply';
 interface Props {
   /** Replies added so far. */
   replyCount: number;
-  busy: boolean;
   /** Private mode: rules only. */
   privateMode: boolean;
   error: string | null;
-  onSubmit: (text: string) => Promise<boolean>;
+  onSubmit: (text: string) => boolean;
   onCancel: () => void;
 }
 
 /** Paste the client's answer to the questions. */
-export default function ReplyPanel({ replyCount, busy, privateMode, error, onSubmit, onCancel }: Props) {
+export default function ReplyPanel({ replyCount, privateMode, error, onSubmit, onCancel }: Props) {
   const [text, setText] = useState('');
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => ref.current?.focus(), []);
@@ -37,10 +36,9 @@ export default function ReplyPanel({ replyCount, busy, privateMode, error, onSub
     <form
       className="card reply-panel"
       aria-label="Add client reply"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        if (busy) return;
-        if (await onSubmit(text)) setText('');
+        if (onSubmit(text)) setText('');
       }}
     >
       <label htmlFor="reply-input" className="field-label">
@@ -70,10 +68,10 @@ export default function ReplyPanel({ replyCount, busy, privateMode, error, onSub
         </p>
       )}
       <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>
-          {busy ? 'Reading reply…' : 'Add reply'}
+        <button type="submit" className="btn btn-primary">
+          Add reply
         </button>
-        <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>
           Cancel
         </button>
       </div>

@@ -11,6 +11,7 @@ import { buildBrief, formatFollowUp, mergeBrief, NO_EDITS, snapshotQuestions, tr
 import { checkInput, looksEmpty, NOTHING_FOUND } from './lib/inputCheck';
 import { combine, toMessage, type Choice, type Message } from './lib/project';
 import { finishLines, finishShare, type FinishLine } from './lib/finishLines';
+import { LatestCall, repeatGuard } from './lib/latestCall';
 import { analyzeReply, MAX_REPLIES } from './lib/reply';
 import { computeScore } from './lib/score';
 import { clearState, loadState, saveState, type SavedProject } from './lib/storage';
@@ -22,9 +23,11 @@ type Screen = 'paste' | 'review' | 'brief';
 /** Shown whenever the AI review fails or times out. No technical details. */
 const AI_UNAVAILABLE = 'AI review is unavailable right now, so these results come from the built-in rules.';
 const AI_RATE_LIMITED = 'Many AI reviews were run in the last few minutes, so AI is paused for a while. These results come from the built-in rules.';
-const AI_PENDING = `Improving with AI… The built-in rules result is shown meanwhile (up to ${AI_WAIT_MS / 1000} s).`;
+const AI_PENDING = 'Improving with AI… You can keep working.';
+const AI_TIMED_OUT: AiFetchResult = { ok: false, error: 'timed out' };
 const AI_DONE = "Improved with AI. Every AI point was checked against the client's exact words, and the built-in rules were added.";
 const AI_INTERRUPTED = 'The AI review was interrupted (the page was reloaded), so these results come from the built-in rules.';
+const AI_STOPPED = 'The AI review of the earlier message was stopped when you added this reply, so that message uses the built-in rules.';
 const IGNORED = 'Some text looked like instructions to this tool, not part of the request. It was ignored.';
 
 const STEPS: { id: Screen; label: string }[] = [
@@ -65,13 +68,13 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(initial?.project ? 'review' : 'paste');
   const [error, setError] = useState<string | null>(null);
   const [activeIds, setActiveIds] = useState<string[]>([]);
-  /** What is running: the AI review of the request, or reading a client reply. */
-  const [busy, setBusy] = useState<'review' | 'reply' | null>(null);
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
   const [followToast, setFollowToast] = useState<string | null>(null);
-  const pending = useRef<AbortController | null>(null);
+  /** The AI call in flight. It never blocks the user: newer input cancels it. */
+  const [aiCall] = useState(() => new LatestCall());
+  const [isRepeat] = useState(() => repeatGuard());
   /** Latest project, readable after an await (the brief can be edited while the AI runs). */
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -103,35 +106,13 @@ export default function App() {
   };
 
   /**
-   * One AI call, capped at AI_WAIT_MS. Null when it was cancelled or a newer call started meanwhile.
-   * `context`: for a client reply, the questions it answers.
-   */
-  const fetchAi = async (evidence: string, kind: 'review' | 'reply', context?: string[]): Promise<AiFetchResult | null> => {
-    pending.current?.abort();
-    const controller = new AbortController();
-    pending.current = controller;
-    setBusy(kind);
-    try {
-      const timer = setTimeout(() => controller.abort(), AI_WAIT_MS);
-      const ai = await fetchAiPoints(evidence, controller.signal, context).finally(() => clearTimeout(timer));
-      return pending.current === controller ? ai : null;
-    } catch {
-      return pending.current === controller ? { ok: false, error: 'timed out' } : null;
-    } finally {
-      if (pending.current === controller) {
-        pending.current = null;
-        setBusy(null);
-      }
-    }
-  };
-
-  /**
    * Improve message `m` with AI in the background; its rules result is already on screen. When the AI
    * answers, the message is replaced, unless the project moved on meanwhile. The brief keeps the user's
    * edits (an edited field only gets a suggestion). On failure the rules result stays, with a notice.
    */
   const upgrade = async (m: Message) => {
-    const ai = await fetchAi(m.text, m.index === 0 ? 'review' : 'reply', m.index ? m.sent?.map((q) => q.text) : undefined);
+    const context = m.index ? m.sent?.map((q) => q.text) : undefined; // for a reply: the questions it answers
+    const ai = await aiCall.run<AiFetchResult>((signal) => fetchAiPoints(m.text, signal, context), AI_WAIT_MS, AI_TIMED_OUT);
     if (!ai) return; // cancelled, or a newer call started
     setProject((cur) => {
       if (!cur || cur.messages.length !== m.index + 1 || cur.messages[m.index] !== m) return cur; // the project moved on
@@ -156,15 +137,15 @@ export default function App() {
   /** "Try AI review again": the latest message, read again with AI. */
   const retryAi = () => {
     const p = projectRef.current;
-    if (!p || busy || privateMode) return;
+    if (!p || privateMode) return;
     const last = p.messages[p.messages.length - 1];
+    if (!last.notices.some((n) => n.retry)) return; // already running (double-click)
     const waiting: Message = { ...last, notices: [{ text: AI_PENDING, pending: true }, ...last.notices.filter((n) => !n.retry)] };
     setProject({ ...p, messages: [...p.messages.slice(0, -1), waiting] });
     void upgrade(waiting);
   };
 
-  const review = async () => {
-    if (busy) return;
+  const review = () => {
     const problem = checkInput(text);
     if (problem) {
       setError(problem);
@@ -186,6 +167,7 @@ export default function App() {
       if (!window.confirm(`Review this request again? This starts over: ${lost} will be removed.`)) return;
     }
     setError(null);
+    if (isRepeat(JSON.stringify(['review', evidence, privateMode]))) return;
     // the rules' result straight away; the AI improves it in the background
     const analysis = analyzeRulesOnly(evidence);
     const notices: Notice[] = [];
@@ -197,18 +179,18 @@ export default function App() {
     );
     if (analysis.ignored.length) notices.push({ text: IGNORED });
     const m0 = toMessage(0, text, analysis, { clientName: thread ? client : null, notices });
-    pending.current?.abort();
+    aiCall.cancel();
     setProject(startProject(m0));
     setActiveIds([]);
     setReplyOpen(false);
     go('review');
-    if (!privateMode) await upgrade(m0);
+    if (!privateMode) void upgrade(m0);
   };
 
   /** Read a client reply and add it to the project. True when it was added. */
-  const addReply = async (replyText: string): Promise<boolean> => {
+  const addReply = (replyText: string): boolean => {
     const p = projectRef.current;
-    if (!p || busy) return false;
+    if (!p) return false;
     const index = p.messages.length;
     if (index - 1 >= MAX_REPLIES) {
       setReplyError(`A project holds at most ${MAX_REPLIES} replies.`);
@@ -228,6 +210,7 @@ export default function App() {
       return false;
     }
     setReplyError(null);
+    if (isRepeat(JSON.stringify(['reply', evidence, privateMode]))) return false;
     const sent = p.sent ?? snapshotQuestions(p.brief, includeFinish ? finish : []);
     const ra = analyzeReply(evidence, sent, null);
     const notices: Notice[] = [
@@ -235,8 +218,13 @@ export default function App() {
     ];
     if (ra.numbered) notices.push({ text: `Numbered answers were matched to the ${sent.length} question${sent.length === 1 ? '' : 's'} you sent, in order.` });
     if (ra.analysis.ignored.length) notices.push({ text: 'Some text in the reply looked like instructions to this tool. It was ignored.' });
+    // an AI call still running for an earlier message is cancelled: that message keeps its rules result
+    aiCall.cancel();
+    const stopped = p.messages.some((x) => x.notices.some((n) => n.pending));
+    const earlier = stopped ? p.messages.map((x) => ({ ...x, notices: x.notices.filter((n) => !n.pending) })) : p.messages;
+    if (stopped) notices.push({ text: AI_STOPPED });
     const m = toMessage(index, replyText, ra.analysis, { clientName: replyThread ? replyClient : null, notices, sent, numbered: ra.numbered });
-    setProject({ ...rebuilt(p, [...p.messages, m], p.choices), sent: null });
+    setProject({ ...rebuilt(p, [...earlier, m], p.choices), sent: null });
     setReplyOpen(false);
     setActiveIds([]);
     go('review');
@@ -262,9 +250,7 @@ export default function App() {
   };
 
   const startNew = () => {
-    pending.current?.abort();
-    pending.current = null;
-    setBusy(null);
+    aiCall.cancel();
     clearState();
     setText('');
     setChosenClient(null);
@@ -292,6 +278,7 @@ export default function App() {
 
   const messageTexts = project?.messages.map((m) => ({ index: m.index, text: m.text, clientName: m.clientName })) ?? [];
   const latestNotices = project ? project.messages[project.messages.length - 1].notices : [];
+  const improving = latestNotices.some((n) => n.pending);
   const shownPoints = view ? [...view.analysis.points, ...view.openConflicts.flatMap((c) => [c.old, c.new])] : [];
   const canStartNew = !!project || text.trim().length > 0;
 
@@ -362,7 +349,7 @@ export default function App() {
             client={client}
             onClientChange={setChosenClient}
             error={error}
-            busy={busy !== null}
+            improving={improving}
             onReview={review}
           />
         </div>
@@ -378,14 +365,12 @@ export default function App() {
                 onActivate={setActiveIds}
                 onOpenBrief={() => go('brief')}
                 onRetryAi={privateMode ? undefined : retryAi}
-                busy={busy !== null}
                 onChoose={choose}
                 onOpenReply={openReply}
                 replyPanel={
                   replyOpen ? (
                     <ReplyPanel
                       replyCount={project.messages.length - 1}
-                      busy={busy === 'reply'}
                       privateMode={privateMode}
                       error={replyError}
                       onSubmit={addReply}
@@ -410,7 +395,6 @@ export default function App() {
                 onActivate={setActiveIds}
                 onCopied={onCopied}
                 onAddReply={openReply}
-                busy={busy !== null}
                 finish={finish}
                 includeFinish={includeFinish}
                 onIncludeFinish={(v) => setProject((cur) => (cur ? { ...cur, includeFinish: v } : cur))}
