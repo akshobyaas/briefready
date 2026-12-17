@@ -42,7 +42,7 @@ export const AnalyzeResponseSchema = z.union([
 ]);
 export type AnalyzeResponse = z.infer<typeof AnalyzeResponseSchema>;
 
-/** JSON schema for Gemini's structured output (only keywords Gemini supports). */
+/** JSON schema for Gemini's structured output (only keywords Gemini supports). The fields are explained once, in the prompt. */
 export const GEMINI_RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
@@ -52,11 +52,11 @@ export const GEMINI_RESPONSE_SCHEMA = {
         type: 'object',
         properties: {
           label: { type: 'string', enum: ['Confirmed', 'Unclear', 'Excluded'] },
-          decision: { type: 'string', enum: [...DECISIONS], description: 'Checklist item number 1-12, or "other".' },
-          statement: { type: 'string', description: 'One short plain-English line.' },
-          quote: { type: 'string', description: "The client's exact words, copied character for character." },
-          reason: { type: 'string', description: 'Unclear only: why it is unclear.' },
-          question: { type: 'string', description: 'Unclear only: one client-friendly question, with choices where possible.' },
+          decision: { type: 'string', enum: [...DECISIONS] },
+          statement: { type: 'string' },
+          quote: { type: 'string' },
+          reason: { type: 'string' },
+          question: { type: 'string' },
         },
         required: ['label', 'decision', 'statement', 'quote'],
       },

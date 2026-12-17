@@ -4,7 +4,7 @@ import { AnalyzeResponseSchema, toPoints } from './aiContract';
 import type { Point } from './types';
 
 /** The longest the app waits for the AI (both server attempts together) before using the rules. */
-export const AI_WAIT_MS = 12_000;
+export const AI_WAIT_MS = 25_000;
 
 export type AiFetchResult = { ok: true; points: Point[] } | { ok: false; error: string; rateLimited?: boolean };
 

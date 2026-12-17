@@ -22,7 +22,7 @@ type Screen = 'paste' | 'review' | 'brief';
 /** Shown whenever the AI review fails or times out. No technical details. */
 const AI_UNAVAILABLE = 'AI review is unavailable right now, so these results come from the built-in rules.';
 const AI_RATE_LIMITED = 'Many AI reviews were run in the last few minutes, so AI is paused for a while. These results come from the built-in rules.';
-const AI_PENDING = 'Improving with AI… The built-in rules result is shown meanwhile (up to 12 s).';
+const AI_PENDING = `Improving with AI… The built-in rules result is shown meanwhile (up to ${AI_WAIT_MS / 1000} s).`;
 const AI_DONE = "Improved with AI. Every AI point was checked against the client's exact words, and the built-in rules were added.";
 const AI_INTERRUPTED = 'The AI review was interrupted (the page was reloaded), so these results come from the built-in rules.';
 const IGNORED = 'Some text looked like instructions to this tool, not part of the request. It was ignored.';

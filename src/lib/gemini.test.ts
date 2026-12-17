@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { analyzeWithGemini } from './gemini';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { analyzeWithGemini, DEFAULT_FALLBACK_MODEL, DEFAULT_MODEL, MAX_OUTPUT_TOKENS, type AttemptLog } from './gemini';
 
 const reply = (text: string, status = 200) =>
   new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status });
@@ -114,12 +114,101 @@ describe('analyzeWithGemini', () => {
       expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no time left') });
     });
 
-    it('defaults to 11 s in total, within the 12 s the browser waits', async () => {
+    it('server tries < browser wait (25 s) < Vercel limit, and the fallback gets a fair share', async () => {
       const { TOTAL_TIMEOUT_MS, MAIN_TIMEOUT_MS } = await import('./gemini');
       const { AI_WAIT_MS } = await import('./aiClient');
+      const { config } = await import('../../api/analyze');
+      expect(AI_WAIT_MS).toBe(25_000);
       expect(TOTAL_TIMEOUT_MS).toBeLessThan(AI_WAIT_MS);
-      expect(MAIN_TIMEOUT_MS).toBeLessThan(TOTAL_TIMEOUT_MS);
-      expect(AI_WAIT_MS).toBe(12_000);
+      expect(config.maxDuration * 1000).toBeGreaterThan(AI_WAIT_MS);
+      expect(TOTAL_TIMEOUT_MS - MAIN_TIMEOUT_MS).toBeGreaterThanOrEqual(10_000);
     });
+  });
+
+  describe('smart retry', () => {
+    const models = (f: ReturnType<typeof vi.fn>) => f.mock.calls.map((c) => String(c[0]).match(/models\/(.+):/)![1]);
+    const opts = { apiKey: 'k', model: 'main-flash', fallbackModel: 'lite-flash' };
+    const status = (code: number) => new Response('{}', { status: code });
+
+    it.each([500, 502, 503, 504])('HTTP %i: tries the fallback model once', async (code) => {
+      const fetchImpl = vi.fn().mockResolvedValueOnce(status(code)).mockResolvedValueOnce(reply(valid));
+      expect(await analyzeWithGemini(TEXT, { ...opts, fetchImpl })).toMatchObject({ ok: true, model: 'lite-flash' });
+      expect(models(fetchImpl)).toEqual(['main-flash', 'lite-flash']);
+    });
+
+    it('stops after the fallback model fails too', async () => {
+      const fetchImpl = vi.fn(async () => status(503));
+      expect(await analyzeWithGemini(TEXT, { ...opts, fetchImpl: fetchImpl as typeof fetch })).toMatchObject({ ok: false });
+      expect(models(fetchImpl)).toEqual(['main-flash', 'lite-flash']);
+    });
+
+    it('HTTP 429: no second call, and says it was rate limited', async () => {
+      const fetchImpl = vi.fn(async () => status(429));
+      expect(await analyzeWithGemini(TEXT, { ...opts, fetchImpl: fetchImpl as typeof fetch })).toMatchObject({ ok: false, rateLimited: true });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('a 429 from the fallback model is also reported as rate limited', async () => {
+      const fetchImpl = vi.fn().mockResolvedValueOnce(status(503)).mockResolvedValueOnce(status(429));
+      expect(await analyzeWithGemini(TEXT, { ...opts, fetchImpl })).toMatchObject({ ok: false, rateLimited: true });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('a timeout while the body is still arriving counts as a timeout, so the fallback model is tried', async () => {
+      const stalled = (init?: RequestInit) =>
+        new Response(new ReadableStream({ start: (c) => init!.signal!.addEventListener('abort', () => c.error(init!.signal!.reason)) }));
+      const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => (String(url).includes('main-flash') ? stalled(init) : reply(valid)));
+      const seen: string[] = [];
+      const r = await analyzeWithGemini(TEXT, { ...opts, timeoutMs: 50, fetchImpl: fetchImpl as typeof fetch, onAttempt: (a) => seen.push(a.outcome) });
+      expect(r).toMatchObject({ ok: true, model: 'lite-flash' });
+      expect(seen).toEqual(['timeout', 'ok']);
+    });
+  });
+
+  it('caps the output tokens', async () => {
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => reply(valid));
+    await analyzeWithGemini(TEXT, { apiKey: 'k', fetchImpl: fetchImpl as typeof fetch });
+    expect(JSON.parse(String(fetchImpl.mock.calls[0][1]!.body)).generationConfig.maxOutputTokens).toBe(MAX_OUTPUT_TOKENS);
+  });
+
+  it('logs model, time and outcome of each call, and never the client text', async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 503 })).mockResolvedValueOnce(reply(valid));
+    const logs: AttemptLog[] = [];
+    await analyzeWithGemini(TEXT, { apiKey: 'secret-key', fetchImpl, onAttempt: (a) => logs.push(a) });
+    expect(logs).toMatchObject([
+      { attempt: 1, model: DEFAULT_MODEL, outcome: 'server_error', status: 503 },
+      { attempt: 2, model: DEFAULT_FALLBACK_MODEL, outcome: 'ok', status: 200 },
+    ]);
+    expect(logs.every((l) => l.ms >= 0)).toBe(true);
+    expect(JSON.stringify(logs)).not.toMatch(/bakery|98450|phone|secret-key/);
+  });
+});
+
+describe('POST /api/analyze', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+  const post = async (geminiStatus: number) => {
+    const { POST } = await import('../../api/analyze');
+    vi.stubEnv('GEMINI_API_KEY', 'k');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: geminiStatus })));
+    const printed = [vi.spyOn(console, 'log'), vi.spyOn(console, 'error')].map((s) => s.mockImplementation(() => {}));
+    const res = await POST(new Request('http://localhost/api/analyze', { method: 'POST', body: JSON.stringify({ text: TEXT }) }));
+    return { res, printed: JSON.stringify(printed.flatMap((s) => s.mock.calls)) };
+  };
+
+  it("passes Gemini's 429 on, so the app shows the existing rate-limit notice", async () => {
+    const { res } = await post(429);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ rateLimited: true });
+  });
+
+  it('logs the failure without the client text', async () => {
+    const { res, printed } = await post(503);
+    expect(res.status).toBe(502);
+    expect(printed).toContain('server_error');
+    expect(printed).not.toMatch(/bakery|98450/);
   });
 });

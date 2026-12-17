@@ -71,15 +71,15 @@ test.describe('AI problems fall back to the rules, never hang', () => {
     });
   }
 
-  test('AI slow: rules result at once, fallback notice within 12 seconds', async ({ page }) => {
-    await mockAi(page, { slowMs: 30_000 });
+  test('AI slow: rules result at once, fallback notice within 25 seconds', async ({ page }) => {
+    await mockAi(page, { slowMs: 35_000 });
     await open(page);
     await paste(page, EX2);
     const started = Date.now();
     await review(page);
     await expect(readiness(page)).toHaveText('Not ready to quote', { timeout: 1000 });
-    await expect(page.getByText(/AI review is unavailable right now/)).toBeVisible({ timeout: 14_000 });
-    expect(Date.now() - started).toBeLessThan(14_000);
+    await expect(page.getByText(/AI review is unavailable right now/)).toBeVisible({ timeout: 27_000 });
+    expect(Date.now() - started).toBeLessThan(27_000);
     await expect(page.getByRole('button', { name: 'Review request' })).toBeEnabled();
   });
 

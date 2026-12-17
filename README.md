@@ -40,7 +40,8 @@ The one rule it never breaks: **it doesn't invent requirements.** If the client 
 3. **Rule engine (browser, pure TypeScript):** flags vague words, detects checklist keywords and catches negation. This alone produces a full review: it is shown immediately, and it is all Private mode uses.
 4. **AI review (serverless function):**
    - `api/analyze.ts` masks phone numbers and email addresses, then sends the client's lines to Google Gemini, clearly marked as data to analyse, not instructions. For a reply, the questions that were sent go along as context only.
-   - Gemini returns points in a fixed JSON format (structured output), validated with Zod and retried once if invalid. Gemini 3.5 Flash-Lite answers first; if it is overloaded or slow, the retry uses Gemini 3.8 Flash. The browser stops waiting after 12 seconds.
+   - Gemini returns points in a fixed JSON format (structured output), validated with Zod and retried once if invalid. Gemini 3.5 Flash-Lite answers first; if it is slow or returns a server error, Gemini 3.1 Flash-Lite is tried once. A rate limit (429) is not retried. The browser stops waiting after 25 seconds; the rules result stays on screen the whole time.
+   - The server logs the model, time and outcome of each Gemini call, never the client's text.
    - The function allows 20 AI reviews per 10 minutes per visitor; above that the app says AI is paused and keeps working on its rules.
 5. **Evidence checker (browser):** every AI point must quote the client's words (ignoring differences in case, spacing, quote marks and emoji), or it is dropped. A Confirmed quote with a negation word just before it becomes Unclear; an "Excluded" point needs the client's own negative word; points quoting text that looked like instructions to the tool are dropped.
 6. **Merge:** verified AI points and rule points are combined; vague words are always flagged; two different budgets in one message become "Which is final: X or Y?". A decision is Missing only when no keyword and no point covers it.
@@ -72,6 +73,7 @@ npm run dev               # http://localhost:5173
 ```bash
 npm test             # unit tests (Vitest): rules, evidence checker, reply loop, score, finish lines, storage...
 npm run test:e2e     # end-to-end tests (Playwright) against the production build
+npm run ai:timing    # optional: measure real Gemini calls (needs a key in .env)
 npm run build        # type-check and build to dist/
 ```
 

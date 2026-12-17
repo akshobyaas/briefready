@@ -10,6 +10,9 @@ import { MAX_CONTEXT } from '../src/lib/aiContract.js';
 import { analyzeWithGemini } from '../src/lib/gemini.js';
 import { RateLimiter } from '../src/lib/rateLimit.js';
 
+/** Vercel must not stop the function before both Gemini tries are done (23.5 s) and the browser gives up (25 s). */
+export const config = { maxDuration: 30 };
+
 const MIN_CHARS = 10;
 const MAX_CHARS = 5000;
 
@@ -63,10 +66,13 @@ export async function POST(request: Request): Promise<Response> {
     context: questions,
     model: process.env.GEMINI_MODEL,
     fallbackModel: process.env.GEMINI_FALLBACK_MODEL,
+    // timing and outcome of every Gemini call; numbers and fixed words only, never the client's text
+    onAttempt: (a) => console.log(`[analyze] gemini ${JSON.stringify(a)}`),
   });
   if (!result.ok) {
     // log the reason only, never the client's text
     console.error(`[analyze] AI review failed: ${result.error}`);
+    if (result.rateLimited) return json({ error: 'Gemini is rate limited.', rateLimited: true }, 429);
     return json({ error: `AI review failed: ${result.error}.` }, 502);
   }
   return json({ points: result.points, model: result.model });
