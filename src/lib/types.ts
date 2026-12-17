@@ -20,6 +20,8 @@ export interface Point {
   sticky?: boolean;
   /** Rule warning that sits alongside a Confirmed point (tight deadline) instead of replacing it. */
   warning?: boolean;
+  /** Rule Excluded point: the client took this out ("skip the gallery for now, we will add it later"). */
+  drop?: boolean;
   /** Which message the quote comes from: 0 (or absent) for the original request, 1-5 for client replies. */
   msg?: number;
   /** Client replies only: the number of the sent question this point answers (numbered replies). */

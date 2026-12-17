@@ -5,12 +5,15 @@
  * - A reply's Confirmed point settles earlier Unclear points about the same decision (for features:
  *   the same feature, or the question it answers by number).
  * - A reply that gives a different value for something already Confirmed (budget, deadline, page
- *   count, revisions), or flips a feature between wanted and not wanted, makes the decision *Changed*:
+ *   count, revisions), or asks for a feature that was not wanted, makes the decision *Changed*:
  *   both quotes are shown and the decision stays open until the user picks one.
+ * - A reply that drops a feature confirmed before is *Changed* too, but the feature is out straight away
+ *   (the client said so); the user can bring it back.
  */
 
 import { buildQuestions, computeDecisions } from './analyze';
-import { featureKeys, parseAmounts } from './ruleEngine';
+import { withoutNames } from './drops';
+import { excludedPageNames, featureKeys, parseAmounts, runRules, settlesPages } from './ruleEngine';
 import { normalize } from './normalize';
 import type { SentQuestion } from './reply';
 import type { Analysis, Notice, Point } from './types';
@@ -46,6 +49,8 @@ export interface Conflict {
   old: Point;
   new: Point;
   choice?: Choice;
+  /** A dropped feature: already Excluded, so nothing waits for the user. */
+  applied?: boolean;
 }
 
 /** What one reply changed. */
@@ -144,6 +149,39 @@ export function settles(p: Point, e: Point, sent: SentQuestion[]): boolean {
   return true;
 }
 
+/** True when the Excluded point `e` takes out something the Confirmed point `p` names. */
+function takesOut(e: Point, p: Point): boolean {
+  if (p.label !== 'Confirmed') return false;
+  if (p.decision === 3) return contradicts(p, { ...e, decision: 3 });
+  return p.decision === 2 && withoutExcluded(p, e)[0]?.statement !== p.statement;
+}
+
+/**
+ * A Confirmed point without what the Excluded point `e` takes out: nothing is left of "gallery of our
+ * studio"; a point that named several features keeps the others; a page list or an AI project line loses it.
+ */
+function withoutExcluded(p: Point, e: Point): Point[] {
+  if (p.label !== 'Confirmed' || p.finish) return [p];
+  const keys = featureKeys(e.quote);
+  const named = (t: string) => featureKeys(t).some((k) => keys.includes(k));
+  const pages = excludedPageNames(e.quote);
+  if (p.decision === 2) {
+    if (settlesPages(p.quote)) return [{ ...p, statement: withoutNames(p.statement, pages) }];
+    return excludedPageNames(p.quote).some((n) => pages.includes(n)) || (e.drop && named(p.quote)) ? [] : [p];
+  }
+  if (p.decision === 3 && named(p.quote)) {
+    const rest = runRules(p.quote).points.filter((r) => r.label === 'Confirmed' && r.decision === 3 && !named(r.quote));
+    return rest.map((r, i) => ({ ...p, id: `${p.id}-${i + 1}`, quote: r.quote, statement: r.statement }));
+  }
+  // an AI project line that also lists the dropped feature: the rules' own project line instead
+  if (e.drop && p.decision === 1 && named(p.statement)) {
+    const own = runRules(p.quote).points.find((r) => r.label === 'Confirmed' && r.decision === 1 && !named(r.statement));
+    return [own ? { ...p, statement: own.statement, quote: own.quote } : { ...p, statement: withoutNames(p.statement, keys) }];
+  }
+  if (e.drop && p.decision === 'other' && named(p.quote) && featureKeys(p.quote).every((k) => keys.includes(k))) return [];
+  return [p];
+}
+
 const tag = (m: Message): Point[] => m.points.map((p) => ({ ...p, id: `m${m.index}-${p.id}`, msg: m.index }));
 
 /** Combine the request and its replies into one review. `choices` are the user's picks for conflicts. */
@@ -169,7 +207,22 @@ export function combine(messages: Message[], choices: Record<string, Choice> = {
       const openRival = open.find((c) => contradicts(c.new, p) || contradicts(c.old, p));
       // it repeats the newer value of an open conflict: the conflict stays for the user to decide
       if (openRival && !contradicts(openRival.new, p)) continue;
-      const rival = openRival ? openRival.new : earlier.find((e) => !removed.has(e) && contradicts(e, p));
+      // the client drops something confirmed before: Changed, and out straight away unless the user keeps it
+      const out = p.label === 'Excluded' && !openRival ? earlier.filter((e) => !removed.has(e) && takesOut(p, e)) : [];
+      if (out.length) {
+        const id = `c-${p.id}`;
+        const choice = choices[id];
+        const old = out.find((e) => e.decision === 3) ?? out[0];
+        const c: Conflict = { id, decision: p.decision as number, old, new: p, choice, applied: true };
+        change.conflicts.push(c);
+        if (choice === 'old') continue;
+        if (!choice) open.push(c);
+        for (const e of out) {
+          removed.add(e);
+          added.push(...withoutExcluded(e, p));
+        }
+      }
+      const rival = openRival ? openRival.new : out.length ? undefined : earlier.find((e) => !removed.has(e) && contradicts(e, p));
       if (rival) {
         if (openRival) open = open.filter((c) => c !== openRival);
         const id = `c-${p.id}`;
@@ -198,8 +251,11 @@ export function combine(messages: Message[], choices: Record<string, Choice> = {
     changes.push(change);
   }
 
+  // what is excluded is also out of page lists and project lines, in every message
+  for (const e of active.filter((p) => p.label === 'Excluded')) active = active.flatMap((p) => withoutExcluded(p, e));
+
   const allText = messages.map((m) => m.text).join('\n');
-  const changed = new Set(open.map((c) => c.decision));
+  const changed = new Set(open.filter((c) => !c.applied).map((c) => c.decision));
   const decisions = computeDecisions(active, allText).map((d) => (changed.has(d.item.id) ? { ...d, status: 'changed' as const } : d));
   const ready = decisions.filter((d) => d.item.blocker).every((d) => d.status === 'settled');
   const analysis: Analysis = {

@@ -23,6 +23,7 @@ const PointSchema = z.object({
   source: z.enum(['rule', 'ai']),
   sticky: z.boolean().optional(),
   warning: z.boolean().optional(),
+  drop: z.boolean().optional(),
   msg: z.number().int().min(0).max(5).optional(),
   answer: z.number().int().min(1).optional(),
   finish: z.string().optional(),

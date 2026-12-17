@@ -143,8 +143,10 @@ export function finishPoint(key: string, quote: string, id: string, answer?: num
 export function finishLines(points: Point[]): FinishLine[] {
   // features are what is built (1), its features (3) and other details like languages, not a list of pages
   const confirmed = points.filter((p) => p.label === 'Confirmed' && !p.finish && (p.decision === 1 || p.decision === 3 || p.decision === 'other'));
+  const dropped = points.filter((p) => p.label === 'Excluded' && p.drop);
   const out: FinishLine[] = [];
   for (const t of FINISH_TEMPLATES) {
+    if (dropped.some((p) => t.detect.test(p.quote))) continue;
     const hits = confirmed.filter((p) => {
       if (t.key === 'languages') return t.detect.test(p.statement);
       // "people will just WhatsApp me to book": booking happens on WhatsApp, not on the site

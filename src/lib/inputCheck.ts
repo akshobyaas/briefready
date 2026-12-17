@@ -29,3 +29,5 @@ export function looksEmpty(analysis: Analysis): boolean {
 
 export const NOTHING_FOUND =
   "No project details were found in this text. Check that it is the client's request, or press Try an example to see how it works.";
+
+export const NOTHING_FOUND_REPLY = "Nothing about the project was found in this reply. Check that it is the client's answer.";

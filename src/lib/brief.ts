@@ -281,7 +281,10 @@ export function mergeBrief(current: Brief, prevAuto: Brief, nextAuto: Brief, edi
     if (!edited) return next;
     const known = new Set([...mine, ...before].map((i) => i.text.trim().toLowerCase()));
     const fresh = next.filter((i) => !known.has(i.text.trim().toLowerCase()));
-    return [...mine, ...fresh.map((i, n) => ({ ...i, id: `${prefix}-r${Date.now().toString(36)}-${n}` }))];
+    // an item the app wrote and no longer stands behind (the client dropped it) goes; the user's own stay
+    const key = (i: BriefItem) => i.text.trim().toLowerCase();
+    const gone = new Set(before.map(key).filter((k) => !next.some((i) => key(i) === k)));
+    return [...mine.filter((i) => !gone.has(key(i))), ...fresh.map((i, n) => ({ ...i, id: `${prefix}-r${Date.now().toString(36)}-${n}` }))];
   };
   return {
     title,

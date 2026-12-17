@@ -10,6 +10,7 @@
 import { analyzeRulesOnly, analyzeWithAi, buildAnalysis } from './analyze';
 import { getItem, saysNotSettled } from './checklist';
 import { isNegationWord } from './negation';
+import { findVagueMatches } from './vagueWords';
 import { findQuote } from './normalize';
 import { cap } from './text';
 import { finishPoint, getTemplate } from './finishLines';
@@ -147,6 +148,22 @@ export function interpretAnswer(text: string, a: NumberedAnswer, q: SentQuestion
   return { ...base, label: 'Confirmed', statement };
 }
 
+/** "Me only": who approves, when that was asked. */
+const ME_ONLY_RE = /^(?:only\s+me|me\s+only|just\s+me|myself|me\s+alone|only\s+i)$/i;
+
+/**
+ * "2. Something like Amazon" under the design question is a reference for the look, not a comparison of
+ * features: the first sentence of the answer settles Design.
+ */
+function designReference(text: string, a: NumberedAnswer, q: SentQuestion, points: Point[]): Point[] {
+  if (q.decision !== 7 || points.some((p) => p.answer === a.n && p.decision === 7 && p.label === 'Confirmed')) return points;
+  const s = splitSentences(text.slice(a.start, a.end))[0];
+  if (!s || !findVagueMatches(s.text).some((v) => v.group.key === 'comparison')) return points;
+  const extra = interpretAnswer(text, { ...a, start: a.start + s.start, end: a.start + s.end }, q);
+  if (extra?.label !== 'Confirmed') return points;
+  return [...points.filter((p) => !(p.answer === a.n && s.text.toLowerCase().includes(p.quote.toLowerCase()))), extra];
+}
+
 export interface ReplyAnalysis {
   analysis: Analysis;
   /** AI points removed by the evidence check. */
@@ -166,19 +183,26 @@ export function analyzeReply(text: string, sent: SentQuestion[], aiPoints: Point
   if (aiPoints) ({ analysis, dropped } = analyzeWithAi(work, aiPoints));
   else analysis = analyzeRulesOnly(work);
   if (answers) {
-    const points = analysis.points.map((p) => {
+    let points = analysis.points.map((p) => {
       const s = findQuote(work, p.quote);
       const a = s && answers.find((x) => x.start <= s.start && s.end <= x.end);
       return a ? { ...p, answer: a.n } : p;
     });
     for (const a of answers) {
       const q = sent[a.n - 1];
+      if (q) points = designReference(work, a, q, points);
       // finish-line answers always count; other answers only when the rules found nothing in them
       if (!q || (!q.finish && points.some((p) => p.answer === a.n))) continue;
       const extra = interpretAnswer(work, a, q);
       if (extra) points.push(extra);
     }
     analysis = buildAnalysis(work, points, analysis.ignored, analysis.mode);
+  }
+  // "Me only." on its own names the approver when that was asked, unless it answers another numbered question
+  if (sent.some((q) => q.decision === 8) && !analysis.points.some((p) => p.decision === 8)) {
+    const bare = (t: string) => t.replace(/[\s.!]+$/, '');
+    const s = splitSentences(work).find((x) => ME_ONLY_RE.test(bare(x.text)) && !answers?.some((a) => !work.slice(a.start, x.start).trim() && a.start <= x.start));
+    if (s) analysis = buildAnalysis(work, [...analysis.points, { id: 'me8', label: 'Confirmed', decision: 8, statement: cap(s.text), quote: bare(s.text), source: 'rule' }], analysis.ignored, analysis.mode);
   }
   // free-text answers to finish-line questions that were sent ("name, phone and message, to my email")
   const answered = new Set(analysis.points.map((p) => p.finish).filter(Boolean));

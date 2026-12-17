@@ -22,7 +22,7 @@ The one rule it never breaks: **it doesn't invent requirements.** If the client 
   - **Add client reply** after sending the questions. Numbered answers ("1. 5 pages 2. under 10k") are matched to the questions you sent, in order; free text goes through the same rules, AI and evidence checks as the request.
   - Every finding shows where it came from (*Request*, *Reply 1*, *Reply 2*…), and tapping it highlights the quote in that message. A timeline shows *Original request → Reply 1 → Reply 2*.
   - **What changed:** newly confirmed items, settled unclear points, answers that are still vague, and the score change ("48 → 81").
-  - **Changed:** if a reply contradicts something already confirmed (₹15,000 earlier, "20k now"), both quotes are shown and nothing counts until you pick one.
+  - **Changed:** if a reply contradicts something already confirmed (₹15,000 earlier, "20k now"), both quotes are shown and nothing counts until you pick one. If the client drops a confirmed feature ("skip the gallery for now, we will add it later"), it is shown as *Changed* with both quotes and is left out straight away (*Gallery: later phase* under Not included); one tap brings it back.
   - Your edits to the brief are never overwritten: a reply only *suggests* a new value for a field you edited.
   - **Copy follow-up:** "Thanks! Just a few things still open:" with only the remaining questions, numbered again. Up to 5 replies per project.
 - **Finish lines to agree (definition of done):** for each confirmed feature (contact form, WhatsApp button, booking, payments, login, catalogue, gallery, blog, languages, admin panel…), a built-in question that pins down what "done" means. They stay *To be confirmed* until a reply answers them, and go into the copied message as a separate optional block, added by default once all blockers are confirmed.
@@ -30,6 +30,7 @@ The one rule it never breaks: **it doesn't invent requirements.** If the client 
 - **Editable brief:** fields are filled only from Confirmed points; everything else says "To be confirmed". Deliverables, a "Not included" list and the top 3-5 client questions, all editable. **Copy for WhatsApp** (`*bold*` headings, no tables) or **Copy as text**.
 - **Saved on this device:** the current project (request, replies, brief edits) is kept in the browser's local storage, never on a server, so you can come back when the client replies. **Start new project** clears it.
 - **Private mode (no AI):** built-in rules only, with no network call. Nothing leaves your browser.
+- **No wasted AI calls:** if the built-in rules find nothing about a project in the text, it is not sent to the AI.
 - **Mixed languages:** Hindi and Kannada negation ("nahi chahiye", "beda") is understood; words it doesn't understand are marked Unclear, never guessed.
 - **Phone-first layout:** on a phone you move through Paste → Review → Brief step by step (usable at 360 px wide, and with the keyboard alone). On a wide screen the three columns sit side by side.
 
@@ -87,6 +88,7 @@ src/App.tsx               App state: project, replies, AI upgrade, saving
 src/components/           Paste, Review (score, conflicts, replies), Brief (finish lines), panels
 src/lib/                  Pure TypeScript modules, each with tests next to it:
   ruleEngine.ts             rule engine (vague words, checklist facts, negation)
+  drops.ts                  what the client takes out ("skip the gallery for now")
   vagueWords.ts, negation.ts, checklist.ts, normalize.ts, text.ts
   threadCleanup.ts          WhatsApp chat cleanup
   evidence.ts               evidence checker for AI points

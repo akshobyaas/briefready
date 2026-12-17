@@ -238,7 +238,11 @@ export interface AiAnalysis {
  */
 export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis {
   const { points: rulePoints, ignored } = runRules(clientText);
-  const { kept, dropped } = verifyPoints(aiPoints, clientText);
+  const settled = settledByRules(rulePoints, clientText);
+  const { kept, dropped } = verifyPoints(
+    aiPoints.filter((p) => !settled(p)),
+    clientText,
+  );
   const ignoredNorm = ignored.map(normalize);
   const safe: Point[] = [];
   for (const k of kept) {
@@ -293,6 +297,35 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   const split = points.filter((p) => !isSplitAiUnclear(p, points, clientText));
   const merged = absorbRuleUnclear(split, clientText);
   return { analysis: buildAnalysis(clientText, oneDecisionPerQuote(merged), ignored, 'ai'), dropped };
+}
+
+/**
+ * Where the rules settle something on their own: a dropped feature ("skip the gallery for now, we will add
+ * it later"), a reference site for the design, who approves. An AI point about the same words is left out,
+ * so it can never re-confirm the dropped feature, file the reference site under Project, or ask about "later".
+ */
+function settledByRules(rulePoints: Point[], clientText: string): (p: Point) => boolean {
+  const words = (q: string) => q.split(/\s+/).length;
+  const spans = rulePoints
+    .filter((r) => r.drop || (r.label === 'Confirmed' && (r.decision === 7 || r.decision === 8)))
+    .flatMap((r) => {
+      const s = findQuote(clientText, r.quote);
+      return s ? [{ ...s, words: words(r.quote), drop: !!r.drop }] : [];
+    });
+  const dropped = new Set(rulePoints.filter((r) => r.drop).flatMap((r) => featureKeys(r.quote)));
+  return (p) => {
+    const keys = featureKeys(p.quote);
+    const onlyDropped = keys.every((k) => dropped.has(k));
+    if (p.decision === 3 && keys.length && onlyDropped) return true;
+    const s = findQuote(clientText, p.quote);
+    return (
+      !!s &&
+      spans.some((r) => {
+        if (r.drop && !onlyDropped) return false;
+        return (r.start <= s.start && s.end <= r.end) || (s.start <= r.start && r.end <= s.end && words(p.quote) <= r.words + 4);
+      })
+    );
+  };
 }
 
 /**

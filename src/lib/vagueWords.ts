@@ -89,6 +89,12 @@ const NICE_LOOK_AFTER =
   /^(?:\s+(?:and|,)\s+[\p{L}-]+)?\s+(?:design|designs|look|looks|looking|layout|feel|colou?rs?|theme|style|ui|website|web\s+site|site|page|pages|app|logo|fonts?)(?![\p{L}])/iu;
 const NICE_LOOK_BEFORE = /(?<![\p{L}])(?:look|looks|looking|feel|feels|feeling|design\s+(?:is|should\s+be|must\s+be))\s+(?:(?:very|really|quite|so|clean\s+and|simple\s+and)\s+)?$/iu;
 
+/** "everything" that is not about scope: "I will approve everything myself", "my wife decides everything", "everything is fine". */
+const EVERYTHING = new Set(['everything', 'all features']);
+const NOT_SCOPE_BEFORE =
+  /(?<![\p{L}])(?:approv(?:e|es|ing)|decid(?:e|es|ing)|finali[sz](?:e|es|ing)|sign(?:s|ing)?\s+off(?:\s+on)?|confirm(?:s|ing)?|check(?:s|ing)?|review(?:s|ing)?|handl(?:e|es|ing)|manag(?:e|es|ing)|thanks\s+for)\s+$/iu;
+const NOT_SCOPE_AFTER = /^\s+(?:(?:else\s+)?(?:is|looks|seems|sounds)\s+(?:fine|ok|okay|good|great|clear|perfect)|myself)(?![\p{L}])/iu;
+
 /** Words that only count as vague when a number follows ("about 200", "around 15k"). */
 const APPROX_WORDS = new Set(['about', 'around', 'approximately']);
 
@@ -120,6 +126,7 @@ export function findVagueMatches(text: string): VagueMatch[] {
         if (PROJECT_SIZE_WORDS.has(phrase) && !PROJECT_AFTER.test(text.slice(end))) continue;
         // "nice design", "looks nice": about the look; "WhatsApp button would be nice": a wish, not vague design
         if (phrase === 'nice' && !NICE_LOOK_AFTER.test(text.slice(end)) && !NICE_LOOK_BEFORE.test(text.slice(0, start))) continue;
+        if (EVERYTHING.has(phrase) && (NOT_SCOPE_BEFORE.test(text.slice(0, start)) || NOT_SCOPE_AFTER.test(text.slice(end)))) continue;
         if (COMPARE_PHRASES.has(phrase)) {
           const obj = COMPARE_OBJECT.exec(text.slice(end));
           if (obj) end += obj[0].replace(COMPARE_STOP, '').replace(/[\s.,;:!?]+$/, '').length;

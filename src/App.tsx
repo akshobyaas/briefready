@@ -8,7 +8,7 @@ import { AI_WAIT_MS, fetchAiPoints, type AiFetchResult } from './lib/aiClient';
 import { analyzeRulesOnly, analyzeWithAi } from './lib/analyze';
 import type { SavedState } from './lib/storage';
 import { buildBrief, formatFollowUp, mergeBrief, NO_EDITS, snapshotQuestions, trackEdits, type Brief } from './lib/brief';
-import { checkInput, looksEmpty, NOTHING_FOUND } from './lib/inputCheck';
+import { checkInput, looksEmpty, NOTHING_FOUND, NOTHING_FOUND_REPLY } from './lib/inputCheck';
 import { combine, toMessage, type Choice, type Message } from './lib/project';
 import { finishLines, finishShare, type FinishLine } from './lib/finishLines';
 import { LatestCall, repeatGuard } from './lib/latestCall';
@@ -122,10 +122,10 @@ export default function App() {
         const out = m.index === 0 ? { ...analyzeWithAi(m.text, ai.points), numbered: undefined } : analyzeReply(m.text, m.sent ?? [], ai.points);
         const notices: Notice[] = [
           { text: m.index === 0 ? AI_DONE : "Reply improved with AI. Every AI point was checked against the reply's exact words." },
-          ...kept.filter((n) => n.text !== NOTHING_FOUND),
+          ...kept,
         ];
         if (out.dropped.length) notices.push({ text: droppedText(out.dropped.length) });
-        if (looksEmpty(out.analysis)) notices.unshift({ text: NOTHING_FOUND, warn: true });
+        if (looksEmpty(out.analysis)) notices.unshift({ text: m.index === 0 ? NOTHING_FOUND : NOTHING_FOUND_REPLY, warn: true });
         next = toMessage(m.index, m.input, out.analysis, { clientName: m.clientName, notices, sent: m.sent, numbered: m.numbered });
       } else {
         next = { ...m, notices: [{ text: ai.rateLimited ? AI_RATE_LIMITED : AI_UNAVAILABLE, warn: true, retry: true }, ...kept] };
@@ -171,12 +171,12 @@ export default function App() {
     // the rules' result straight away; the AI improves it in the background
     const analysis = analyzeRulesOnly(evidence);
     const notices: Notice[] = [];
-    if (looksEmpty(analysis)) notices.push({ text: NOTHING_FOUND, warn: true });
-    notices.push(
-      privateMode
-        ? { text: 'Private mode: results come from the built-in rules only. Nothing left your browser, and the project is saved only on this device.' }
-        : { text: AI_PENDING, pending: true },
-    );
+    const empty = looksEmpty(analysis);
+    // nothing about a project in it: not worth an AI call
+    const useAi = !privateMode && !empty;
+    if (empty) notices.push({ text: NOTHING_FOUND, warn: true });
+    if (privateMode) notices.push({ text: 'Private mode: results come from the built-in rules only. Nothing left your browser, and the project is saved only on this device.' });
+    if (useAi) notices.push({ text: AI_PENDING, pending: true });
     if (analysis.ignored.length) notices.push({ text: IGNORED });
     const m0 = toMessage(0, text, analysis, { clientName: thread ? client : null, notices });
     aiCall.cancel();
@@ -184,7 +184,7 @@ export default function App() {
     setActiveIds([]);
     setReplyOpen(false);
     go('review');
-    if (!privateMode) void upgrade(m0);
+    if (useAi) void upgrade(m0);
   };
 
   /** Read a client reply and add it to the project. True when it was added. */
@@ -213,9 +213,12 @@ export default function App() {
     if (isRepeat(JSON.stringify(['reply', evidence, privateMode]))) return false;
     const sent = p.sent ?? snapshotQuestions(p.brief, includeFinish ? finish : []);
     const ra = analyzeReply(evidence, sent, null);
-    const notices: Notice[] = [
-      privateMode ? { text: 'Private mode: this reply was read with the built-in rules only. Nothing left your browser.' } : { text: AI_PENDING, pending: true },
-    ];
+    const empty = looksEmpty(ra.analysis);
+    const useAi = !privateMode && !empty;
+    const notices: Notice[] = [];
+    if (empty) notices.push({ text: NOTHING_FOUND_REPLY, warn: true });
+    if (privateMode) notices.push({ text: 'Private mode: this reply was read with the built-in rules only. Nothing left your browser.' });
+    if (useAi) notices.push({ text: AI_PENDING, pending: true });
     if (ra.numbered) notices.push({ text: `Numbered answers were matched to the ${sent.length} question${sent.length === 1 ? '' : 's'} you sent, in order.` });
     if (ra.analysis.ignored.length) notices.push({ text: 'Some text in the reply looked like instructions to this tool. It was ignored.' });
     // an AI call still running for an earlier message is cancelled: that message keeps its rules result
@@ -228,7 +231,7 @@ export default function App() {
     setReplyOpen(false);
     setActiveIds([]);
     go('review');
-    if (!privateMode) void upgrade(m);
+    if (useAi) void upgrade(m);
     return true;
   };
 
@@ -279,7 +282,7 @@ export default function App() {
   const messageTexts = project?.messages.map((m) => ({ index: m.index, text: m.text, clientName: m.clientName })) ?? [];
   const latestNotices = project ? project.messages[project.messages.length - 1].notices : [];
   const improving = latestNotices.some((n) => n.pending);
-  const shownPoints = view ? [...view.analysis.points, ...view.openConflicts.flatMap((c) => [c.old, c.new])] : [];
+  const shownPoints = view ? [...view.analysis.points, ...view.openConflicts.flatMap((c) => (c.applied ? [c.old] : [c.old, c.new]))] : [];
   const canStartNew = !!project || text.trim().length > 0;
 
   return (

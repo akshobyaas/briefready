@@ -22,13 +22,20 @@ test.describe('input checks: a clear message, never a blank screen', () => {
     });
   }
 
-  test('gibberish gets a review with a friendly "nothing found" notice', async ({ page }) => {
-    await mockAi(page, 'fail');
+  test('gibberish gets a review with a friendly "nothing found" notice, and no AI call', async ({ page }) => {
+    const ai = await mockAi(page, 'fail');
     await open(page);
     await paste(page, 'asdkjh qwlekj zxmcnb');
     await review(page);
     await expect(page.getByText(/No project details were found/)).toBeVisible();
     await expect(page.locator('.group-missing')).toBeVisible();
+    await expect(page.locator('.notice-pending')).toHaveCount(0);
+    expect(ai.calls).toBe(0);
+    // a reply with nothing in it is not sent either
+    await addReply(page, 'qwlekj zxmcnb asdkjh');
+    await expect(page.getByText(/Nothing about the project was found in this reply/)).toBeVisible();
+    await page.waitForTimeout(200);
+    expect(ai.calls).toBe(0);
   });
 
   test('a request in all capitals is read normally', async ({ page }) => {

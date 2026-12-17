@@ -60,6 +60,8 @@ export default function ReviewScreen(props: Props) {
   const replies = messages.length - 1;
   const askFirst = score.askFirst;
   const askQuestion = askFirst ? (analysis.questions.find((q) => q.decision === askFirst.id)?.text ?? getItem(askFirst.id).question) : null;
+  /** A conflict the user still has to decide (a dropped feature is already out). */
+  const waiting = view.openConflicts.some((c) => !c.applied);
   const latest = view.changes[view.changes.length - 1];
 
   const pointCard = (p: Point) => {
@@ -89,7 +91,7 @@ export default function ReviewScreen(props: Props) {
   const conflictCard = (c: Conflict) => (
     <li key={c.id} className="conflict">
       <p className="conflict-title">
-        {getItem(c.decision).title}: the client said two different things
+        {getItem(c.decision).title}: {c.applied ? 'the client took this out, so it is excluded now' : 'the client said two different things'}
       </p>
       <div className="conflict-options">
         {[
@@ -107,7 +109,7 @@ export default function ReviewScreen(props: Props) {
               <q className="point-quote">{p.quote}</q>
             </button>
             <button type="button" className="btn btn-ghost btn-small" onClick={() => onChoose(c.id, which)}>
-              Use this
+              {!c.applied ? 'Use this' : which === 'old' ? 'Keep it in' : 'OK, leave it out'}
             </button>
           </div>
         ))}
@@ -176,7 +178,7 @@ export default function ReviewScreen(props: Props) {
             )}
             {view.openConflicts.length > 0 && (
               <li className="change-warn">
-                <strong>{view.openConflicts.length}</strong> changed from before: pick which one stands below
+                <strong>{view.openConflicts.length}</strong> changed from before: {waiting ? 'pick which one stands below' : 'see below'}
               </li>
             )}
             <li>
@@ -211,7 +213,9 @@ export default function ReviewScreen(props: Props) {
               <h2 id="h-Changed" className="group-title">
                 Changed <span className="count">{view.openConflicts.length}</span>
               </h2>
-              <p className="group-help">A reply says something different from before. Pick which one stands; until then it stays open.</p>
+              <p className="group-help">
+                A reply says something different from before. {waiting ? 'Pick which one stands; until then it stays open.' : 'What the client took out is already excluded; you can bring it back.'}
+              </p>
               <ul className="points conflicts">{view.openConflicts.map(conflictCard)}</ul>
             </section>
           )}

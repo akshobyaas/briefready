@@ -70,6 +70,25 @@ test.describe('main journey: paste, review, edit, copy, add reply, copy follow-u
     await expect(page.locator('#field-f5')).toHaveValue(/20k/);
   });
 
+  test('a feature dropped in a reply is Changed, left out at once, and can be kept', async ({ page }) => {
+    await mockAi(page, 'fail');
+    await open(page);
+    await setPrivate(page, true);
+    await paste(page, "I'm a wedding photographer. Need a portfolio site with a blog and a contact form. Budget up to 15k. I will send all photos by 5 Jan.");
+    await review(page);
+    await expect(page.locator('#field-f3')).toHaveValue(/blog/i);
+    await addReply(page, 'Actually skip the blog for now, we will add it later.');
+    const changed = page.locator('.group-changed');
+    await expect(changed).toContainText('Earlier: Blog');
+    await expect(changed).toContainText('skip the blog for now');
+    await expect(page.locator('.group-excluded')).toContainText('Blog: later phase');
+    await expect(page.locator('.group-unclear')).not.toContainText('later');
+    await expect(page.locator('#field-f3')).not.toHaveValue(/blog/i);
+    await changed.getByRole('button', { name: 'Keep it in' }).click();
+    await expect(changed).toHaveCount(0);
+    await expect(page.locator('#field-f3')).toHaveValue(/blog/i);
+  });
+
   test('the AI result replaces the rules result when it arrives (rules shown first)', async ({ page }) => {
     await mockAi(page, {
       delayMs: 1500,
