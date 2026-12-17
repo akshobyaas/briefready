@@ -234,3 +234,23 @@ test.describe('first visit, keyboard and phone', () => {
     expect(overflow2).toBeLessThanOrEqual(0);
   });
 });
+
+test('360px: "+ Add client reply" is never behind the "Open brief" bar', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockAi(page, { points: [] });
+  await open(page);
+  await paste(page, EX2);
+  await review(page);
+  const reply = page.getByRole('button', { name: '+ Add client reply' });
+  await expect(reply).toHaveCount(1);
+  for (const top of [0, 300, 99999]) {
+    await page.evaluate((y) => window.scrollTo(0, y), top);
+    await expect(reply).toBeInViewport({ ratio: 1 });
+    // what is drawn at its centre is the button itself
+    expect(await reply.evaluate((b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; })).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await reply.click();
+  await expect(page.getByRole('textbox', { name: /Client reply 1/ })).toBeFocused();
+  await expect(reply).toHaveCount(0);
+});

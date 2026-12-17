@@ -121,6 +121,11 @@ const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five:
 const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 const DATE_KEY_RE = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTHS})\\b|\\b(${MONTHS})\\.?\\s+(\\d{1,2})\\b`, 'i');
 
+/** Names a conflict by what it is about, so the user's pick stays when the AI's points replace the rules' points. */
+function conflictId(p: Point): string {
+  return `c-m${p.msg ?? 0}-${p.decision}-${valueKey(p) ?? (featureKeys(readable(p)).sort().join('+') || normalize(p.quote))}`;
+}
+
 /** True when point `b` (from a later message) contradicts point `a`. */
 export function contradicts(a: Point, b: Point): boolean {
   if (typeof a.decision !== 'number' || a.decision !== b.decision) return false;
@@ -301,8 +306,8 @@ export function combine(messages: Message[], choices: Record<string, Choice> = {
       // the client drops something confirmed before: Changed, and out straight away unless the user keeps it
       const out = p.label === 'Excluded' && !openRival ? [...earlier, ...cut].filter((e) => !removed.has(e) && takesOut(p, e)) : [];
       if (out.length) {
-        const id = `c-${p.id}`;
-        const choice = choices[id];
+        const id = conflictId(p);
+        const choice = choices[id] ?? choices[`c-${p.id}`];
         const old = out.find((e) => e.decision === 3) ?? out[0];
         const c: Conflict = { id, decision: p.decision as number, old, new: p, choice, applied: true };
         change.conflicts.push(c);
@@ -319,8 +324,8 @@ export function combine(messages: Message[], choices: Record<string, Choice> = {
       const rival = openRival ? openRival.new : out.length ? undefined : earlier.find((e) => !removed.has(e) && contradicts(e, p));
       if (rival) {
         if (openRival) open = open.filter((c) => c !== openRival);
-        const id = `c-${p.id}`;
-        const choice = choices[id];
+        const id = conflictId(p);
+        const choice = choices[id] ?? choices[`c-${p.id}`];
         const c: Conflict = { id, decision: p.decision as number, old: rival, new: p, choice };
         change.conflicts.push(c);
         if (!choice) {

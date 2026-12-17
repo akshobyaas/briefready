@@ -4,7 +4,7 @@
  * Pure functions; the Brief screen edits the returned object and formats it for copying.
  */
 
-import { CHECKLIST } from './checklist';
+import { CHECKLIST, isCovered } from './checklist';
 import { isGoLive } from './ruleEngine';
 import type { FinishLine } from './finishLines';
 import type { SentQuestion } from './reply';
@@ -243,11 +243,16 @@ export function formatFollowUp(brief: Brief, format: CopyFormat, finish: FinishL
   ].join('\n');
 }
 
-/** The questions exactly as they go out in a copied message, in order (kept to read numbered replies). */
-export function snapshotQuestions(brief: Brief, finish: FinishLine[] = []): SentQuestion[] {
+/**
+ * The questions exactly as they go out in a copied message, in order (kept to read numbered replies). A
+ * question the user rewrote into something else ("Which area is your salon in?") is no longer about its old
+ * decision, so the answer is not filed there. `auto` has the questions as the app wrote them.
+ */
+export function snapshotQuestions(brief: Brief, finish: FinishLine[] = [], auto?: Brief): SentQuestion[] {
+  const about = (q: BriefItem) => typeof q.decision !== 'number' || !auto || auto.questions.some((a) => a.text === q.text) || isCovered(q.decision, q.text);
   const questions: SentQuestion[] = brief.questions
     .filter((q) => q.text.trim())
-    .map((q) => ({ text: q.text.trim(), decision: q.decision ?? null, ...(q.pointId ? { pointId: q.pointId } : {}) }));
+    .map((q) => (about(q) ? { text: q.text.trim(), decision: q.decision ?? null, ...(q.pointId ? { pointId: q.pointId } : {}) } : { text: q.text.trim(), decision: null }));
   const open: SentQuestion[] = finish
     .filter((f) => f.status === 'tbc')
     .map((f) => ({ text: `${f.feature}: ${f.question}`, decision: 'other', finish: f.key }));
@@ -283,9 +288,10 @@ export function trackEdits(edits: BriefEdits, before: Brief, after: Brief): Brie
  * The brief after a client reply. Parts the user never edited take the new values. Edited parts are
  * kept as the user wrote them: an edited field or title only gets a suggestion when the reply
  * changes what the brief would say; edited lists keep the user's items and gain new ones. When the
- * open questions change they are replaced (they become the follow-up).
+ * open questions change they are replaced (they become the follow-up). Without a new reply (`sameMessages`:
+ * the AI improved the last message, or the user picked a value) the user's own questions stay.
  */
-export function mergeBrief(current: Brief, prevAuto: Brief, nextAuto: Brief, edits: BriefEdits): Brief {
+export function mergeBrief(current: Brief, prevAuto: Brief, nextAuto: Brief, edits: BriefEdits, sameMessages = false): Brief {
   const differs = (a: string, b: string) => a.trim().toLowerCase() !== b.trim().toLowerCase();
   const suggest = (mine: string, before: string, next: string, old?: string) => {
     if (!next.trim() || !differs(next, mine)) return undefined;
@@ -321,8 +327,23 @@ export function mergeBrief(current: Brief, prevAuto: Brief, nextAuto: Brief, edi
     deliverables: mergeList(current.deliverables, prevAuto.deliverables, nextAuto.deliverables, edits.deliverables, 'd'),
     notIncluded: mergeList(current.notIncluded, prevAuto.notIncluded, nextAuto.notIncluded, edits.notIncluded, 'x'),
     // new open questions replace the old ones (they become the follow-up); otherwise the user's stay
-    questions: sameTexts(prevAuto.questions, nextAuto.questions) ? current.questions : nextAuto.questions,
+    questions: sameTexts(prevAuto.questions, nextAuto.questions) ? current.questions : sameMessages ? mergeQuestions(current.questions, prevAuto.questions, nextAuto.questions) : nextAuto.questions,
   };
+}
+
+/** The new questions, with the ones the user wrote, rewrote or deleted left as the user has them. */
+function mergeQuestions(mine: BriefItem[], before: BriefItem[], next: BriefItem[]): BriefItem[] {
+  const has = (list: BriefItem[], q: BriefItem) => list.some((x) => x.text === q.text);
+  const own = mine.filter((q) => !has(before, q));
+  const deleted = before.filter((q) => !has(mine, q));
+  if (!own.length && !deleted.length) return next;
+  const kept = mine.filter((q) => has(own, q) || has(next, q));
+  const taken = new Set([...own, ...deleted].map((q) => q.decision).filter((d) => typeof d === 'number'));
+  const ids = new Set(kept.map((q) => q.id));
+  const fresh = next
+    .filter((q) => !has(kept, q) && !has(deleted, q) && !(typeof q.decision === 'number' && taken.has(q.decision)))
+    .map((q) => (ids.has(q.id) ? { ...q, id: `${q.id}-ai` } : q));
+  return [...kept, ...fresh.slice(0, Math.max(0, 5 - kept.length))];
 }
 
 const sameTexts = (a: BriefItem[], b: BriefItem[]) => a.length === b.length && a.every((x, i) => x.text === b[i].text);

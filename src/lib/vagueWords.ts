@@ -75,7 +75,7 @@ export const VAGUE_GROUPS: VagueGroup[] = [
 ];
 
 /** Size words that are vague only when they describe the project ("small website"), not other nouns ("small gym"). */
-const PROJECT_SIZE_WORDS = new Set(['small', 'basic', 'big']);
+export const PROJECT_SIZE_WORDS = new Set(['small', 'basic', 'big']);
 const PROJECT_AFTER =
   /^\s+(?:(?:and|,)\s+[\p{L}-]+\s+)?(?:(?:simple|modern|online|e-?commerce|mobile|web|new|static|one|single|\d+)[\s-]+)?(?:website|web\s+site|site|web\s+app|app|landing\s+page|pages?|screens?|store|shop|portfolio|catalogue|catalog|project|blog)(?![\p{L}])/iu;
 /** "same as our old site": the comparison quote runs on to what is compared, up to 5 words. */

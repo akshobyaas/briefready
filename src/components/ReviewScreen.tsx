@@ -313,6 +313,11 @@ export default function ReviewScreen(props: Props) {
       </div>
 
       <div className="action-bar review-bar">
+        {!replyPanel && (
+          <button type="button" className="btn btn-next bar-reply" onClick={onOpenReply}>
+            + Add client reply
+          </button>
+        )}
         <button type="button" className="btn btn-primary btn-wide" onClick={onOpenBrief}>
           Open brief →
         </button>

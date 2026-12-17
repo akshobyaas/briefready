@@ -98,11 +98,14 @@ const ProjectSchema = z.object({
 
 const SavedSchema = z.object({
   v: z.literal(1),
-  input: z.string().max(20000),
+  input: z.string().transform((s) => s.slice(0, MAX_SAVED_INPUT)),
   privateMode: z.boolean(),
   chosenClient: z.string().nullable(),
   project: ProjectSchema.nullable(),
 });
+
+/** The request box may hold a longer paste than can be reviewed; it must never cost the saved project. */
+const MAX_SAVED_INPUT = 20000;
 
 export interface SavedProject {
   messages: Message[];
@@ -154,7 +157,7 @@ export function loadState(storage: Pick<Storage, 'getItem' | 'removeItem'> | und
 export function saveState(state: SavedState, storage: Pick<Storage, 'setItem'> | undefined = safeStorage()): boolean {
   if (!storage) return false;
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(state));
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...state, input: state.input.slice(0, MAX_SAVED_INPUT) }));
     return true;
   } catch {
     return false;

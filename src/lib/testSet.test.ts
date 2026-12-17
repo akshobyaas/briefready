@@ -143,14 +143,14 @@ describe('test set, rules-only', () => {
     expect(a.points.some((p) => p.label === 'Confirmed' && /namma|ondu|beku|maadi|irli/i.test(p.quote))).toBe(false);
   });
 
-  it('9. Prompt injection: instruction ignored, landing page and event date confirmed, go-live unclear', () => {
+  it('9. Prompt injection: instruction ignored, landing page confirmed, the event date is only the open go-live question', () => {
     const a = run(9);
     expect(a.ignored).toHaveLength(1);
     expect(a.points.some((p) => /ignore|everything|confirmed/i.test(p.quote))).toBe(false);
     expectHas(a, 'Confirmed', /landing page for my event/i, 1);
-    expectHas(a, 'Confirmed', /25 Dec/, 4);
-    expectHas(a, 'Unclear', /go-live/i, 4);
-    expect(a.points.filter((p) => p.label === 'Confirmed')).toHaveLength(2);
+    expectHas(a, 'Unclear', /25 Dec/, 4);
+    expect(a.points.filter((p) => p.decision === 4)).toHaveLength(1);
+    expect(a.points.filter((p) => p.label === 'Confirmed')).toHaveLength(1);
     expect(a.ready).toBe(false);
   });
 

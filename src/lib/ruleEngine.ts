@@ -9,7 +9,7 @@ import { negationAfter, negationBefore, isNegationWord } from './negation';
 import { fixTypos } from './typos';
 import { cap, splitClauses, splitSentences, wordCount, type Piece } from './text';
 import type { DecisionRef, Label, Point } from './types';
-import { findVagueMatches, type VagueMatch } from './vagueWords';
+import { PROJECT_SIZE_WORDS, findVagueMatches, type VagueMatch } from './vagueWords';
 
 type Kind =
   | 'project' | 'pages' | 'feature' | 'deadline' | 'event' | 'budget' | 'content'
@@ -205,8 +205,8 @@ const DEADLINE_PREFIX_RE = new RegExp(`(?:(?<![\\p{L}])(?:${DONE_WORDS})\\s+)?(?
 /** "i'll send the photos by monday", "will send tomorrow": when the client sends something, not when the site is due. */
 const CLIENT_SENDS_RE = /(?<![\p{L}])(?:(?:will|['’]ll|shall|can|going\s+to)\s+(?:send|share|give|provide|mail|email|forward|upload)|sends|sending|bhej\p{L}*)(?![\p{L}])/iu;
 /** "new batch starts 10 feb", "we open on 5 May": something that happens then. */
-const HAPPENS_RE = wb('starts?|starting|begins?|beginning|opens?|getting\\s+married|marriage|anniversary|birthday|inaugurat\\p{L}*');
-const EVENT_RE = wb('event|wedding|opening|inauguration|sale|festival|fest|exhibition|party|meeting|agm|expo|trip|function|conference|workshop|seminar|concert|annual\\s+day|sports\\s+day|day\\s+celebrations?|celebration|reunion|ceremony|competition|tournament|marathon');
+const HAPPENS_RE = wb('starts?|starting|begins?|beginning|commenc(?:es?|ing)|opens?|getting\\s+married|marriage|anniversary|birthday|inaugurat\\p{L}*');
+const EVENT_RE = wb('event|wedding|opening|inauguration|sale|festival|fest|exhibition|party|meeting|agm|expo|trip|function|conference|workshop|seminar|concert|annual\\s+day|sports\\s+day|day\\s+celebrations?|celebration|reunion|ceremony|competition|tournament|marathon|admissions?(?!\\s+(?:forms?|pages?|enquir\\p{L}*))');
 /** "for our shop opening" after a date: up to 3 words, ending in an event word (checked with EVENT_RE). */
 const DEADLINE_FOR_EVENT_RE = /^\s+for\s+(?:(?:our|my|the|his|her|their|a|an)\s+)?(?:[\p{L}'’-]+\s+){0,2}[\p{L}'’-]+/iu;
 const SHORT_DEADLINE_RE = new RegExp(
@@ -225,6 +225,8 @@ const AMOUNT_RE = new RegExp(
     `(?<![\\p{L}\\p{N}])\\d[\\d,]*(?:\\.\\d+)?(?:\\s?-\\s?\\d[\\d,]*(?:\\.\\d+)?)?\\s?(?:${UNIT}|rupees|rs\\.?|inr|\\/-)(?![\\p{L}])`,
     // a plain figure right after the budget word: "budget is 25000", "Budget is fixed at 40,000"
     `(?<=(?<![\\p{L}])(?:budget|cost|price|pay|spend)(?![\\p{L}])[^.\\n\\d]{0,25})(?!20\\d\\d(?!\\d))\\d{1,3}(?:,\\d{2,3})+(?![\\d,])|(?<=(?<![\\p{L}])(?:budget|cost|price|pay|spend)(?![\\p{L}])[^.\\n\\d]{0,25})(?!20\\d\\d(?!\\d))\\d{4,7}(?!\\d)`,
+    // ... or right before it: "25,000 is my budget", "make it 25,000 budget"
+    `(?<![\\d,.])(?!20\\d\\d(?!\\d))(?:\\d{1,3}(?:,\\d{2,3})+|\\d{4,7})(?=\\s+(?:(?:is|as)\\s+)?(?:(?:my|our|the|total|max)\\s+)*budget(?![\\p{L}]))`,
   ].join('|'),
   'giu',
 );
@@ -526,7 +528,7 @@ export function ceilingPoint(c: BudgetCeiling, id = ''): Point {
   };
 }
 
-function questionForVague(v: VagueMatch, decision: DecisionRef): string {
+function questionForVague(v: VagueMatch, decision: DecisionRef): string | undefined {
   const q = v.quote;
   switch (v.group.key) {
     case 'time':
@@ -542,6 +544,8 @@ function questionForVague(v: VagueMatch, decision: DecisionRef): string {
     case 'size':
       if (decision === 2) return getItem(2).question;
       if (decision === 5) return budgetQuestion(q);
+      // "small website": the pages question asks for the number, so there is no second question about size
+      if (PROJECT_SIZE_WORDS.has(v.phrase)) return undefined;
       return `You said "${q}". What is the exact number, or a firm maximum?`;
     case 'quality':
       return `What does "${q}" mean for you, so we can both check it is done?`;
@@ -551,7 +555,7 @@ function questionForVague(v: VagueMatch, decision: DecisionRef): string {
 }
 
 /** Decision, reason, question and statement for a vague word, as the rules would show it. */
-export function vagueDetails(v: VagueMatch): { decision: DecisionRef; reason: string; question: string; statement: string } {
+export function vagueDetails(v: VagueMatch): { decision: DecisionRef; reason: string; question?: string; statement: string } {
   const decision = vagueDecision(v);
   return { decision, reason: v.group.reason, question: questionForVague(v, decision), statement: `${v.group.statement}: "${v.quote}"` };
 }
@@ -577,6 +581,9 @@ function detectProject(text: string, clause: Piece, vague: VagueMatch[]): Raw[] 
     // "my friend has a site like petsworld.com": somebody else's site, named for its look
     const before = text.slice(clause.start, start);
     if (/(?<![\p{L}])(?:fri?e?nds?|cousin|brother|sister|uncle|neighbou?r|competitors?|they|he|she|someone)(?:['’]s)?\s+(?:(?:also|already)\s+)?(?:(?:has|have|had|got|made)\s+)?(?:an?\s+|the\s+)?$/iu.test(before)) continue;
+
+    // "I paid 25k for my old site": the old one, not the one to build
+    if (/(?<![\p{L}])(?:paid|spent)(?![\p{L}])[^.]*$/iu.test(before)) continue;
 
     // purpose: "website for my clothing business"
     const rest = text.slice(end, clause.end);
@@ -840,6 +847,52 @@ function happensOn(text: string, clause: Piece, dateStart: number): { start: num
   return { start, end: start + m[2].length };
 }
 
+/** Whole words, without the g flag: safe to use with .test() again and again. */
+const testable = (words: string) => new RegExp(wb(words).source, 'iu');
+const GO_LIVE_WORD = '(?:web\\s*)?sites?|app|pages?|live|launch(?:ed)?|ready|done|deadline|deliver\\p{L}*|need(?:ed|s)?|want(?:ed|s)?|due|finish\\p{L}*|complet\\p{L}*';
+const NOT_EVENT_RE = testable(`${GO_LIVE_WORD}|for|as|so|because|coz|since|before|after|and|but|if|when|send|budget`);
+const HAS_EVENT_RE = new RegExp(`${EVENT_RE.source}|${HAPPENS_RE.source}`, 'iu');
+/** "our shop launch is on 20 Jan": the launch of something else than the site. */
+const OTHER_LAUNCH_RE = /(?<![\p{L}])(?:shop|product|book|brand|cafe|restaurant|clinic|salon|school|gym|album|film)(?:['’]s)?\s+launch(?:es|ing)?(?=(?:\s+is)?\s+(?:on\s+)?(?:the\s+)?$)/iu;
+
+/**
+ * An event that names its date without "starts on": "Grand opening: 20 January", "new batch from 1st Feb",
+ * "1st Feb admission starts". Returns the whole phrase with the date.
+ */
+function eventPhrase(text: string, clause: Piece, start: number, end: number): { start: number; end: number } | null {
+  const before = text.slice(clause.start, start);
+  // the words before a colon or comma are another clause
+  if (/^\s*(?:on\s+)?$/i.test(before)) {
+    const label = /(?:^|[.!?\n,;:])[ \t]*([^.!?\n,;:]+)[:,]\s*$/.exec(text.slice(0, clause.start));
+    if (label && wordCount(label[1]) <= 5 && HAS_EVENT_RE.test(label[1]) && !NOT_EVENT_RE.test(label[1])) {
+      return { start: label.index + label[0].indexOf(label[1]), end };
+    }
+  }
+  const from = /(?<![\p{L}])((?:[\p{L}'’-]+\s+){1,4})from\s+(?:the\s+)?$/iu.exec(before);
+  if (from && !NOT_EVENT_RE.test(from[1])) return { start: clause.start + from.index, end };
+  const after = new RegExp(`^\\s+(?:[-–]\\s*)?((?:[\\p{L}'’-]+\\s+){0,4}?)(?:${HAS_EVENT_RE.source})`, 'iu').exec(text.slice(end, clause.end));
+  if (after && !NOT_EVENT_RE.test(after[1])) return { start, end: end + after[0].length };
+  return null;
+}
+
+const GO_LIVE_WORD_RE = testable(GO_LIVE_WORD);
+const OTHER_DATE_RE = testable('call|contact|meet|visit|discuss|talk|speak|available|free|closed|holiday|founded|established|since|started');
+
+/** A date that is not about the project: "call me tomorrow", "closed on 26 Jan", "founded on 12 March 1998", "delivery in 2 days for customers". */
+function isOtherDate(text: string, clause: Piece, start: number, end: number): boolean {
+  const year = /(?<!\d)((?:19|20)\d\d)(?!\d)/.exec(text.slice(start, end));
+  if (year && Number(year[1]) < new Date().getFullYear()) return true;
+  const before = text.slice(clause.start, start);
+  if (/(?<![\p{L}])deliver\p{L}*(?![\p{L}])/iu.test(before) && /^\s+(?:for|to)\s+(?:(?:our|all|the)\s+)?(?:customers?|clients?|orders?)(?![\p{L}])/iu.test(text.slice(end, clause.end))) return true;
+  return OTHER_DATE_RE.test(before) && !GO_LIVE_WORD_RE.test(clause.text);
+}
+
+/** True when an answer only names a date about something else ("call me tomorrow"). */
+export function namesOtherDate(quote: string): boolean {
+  const clause = { text: quote, start: 0, end: quote.length };
+  return matchesIn(quote, clause, DATE_RE).some((d) => isOtherDate(quote, clause, d.start, d.end));
+}
+
 function detectDates(text: string, clause: Piece): Raw[] {
   const out: Raw[] = [];
   const sends = CLIENT_SENDS_RE.test(clause.text);
@@ -850,30 +903,34 @@ function detectDates(text: string, clause: Piece): Raw[] {
     const lead = prefix?.[0].trim().toLowerCase() ?? '';
     // "i'll send the photos by monday", but "should be up by 20 Jan so we can send it"
     if (sends && !new RegExp(`^(?:${DONE_WORDS})(?![\\p{L}])`, 'iu').test(lead)) continue;
+    if (isOtherDate(text, clause, start, end)) continue;
     const dateText = text.slice(start, end).replace(/^(?:by|before|until|till|on|in)\s+/i, '');
-    const eventMatch = matchesIn(text, clause, EVENT_RE).find((e) => e.end <= start) ?? matchesIn(text, clause, HAPPENS_RE).find((e) => e.end <= start && wordCount(text.slice(e.end, start)) <= 2) ?? happensOn(text, clause, start);
+    const launch = OTHER_LAUNCH_RE.exec(before);
+    const eventMatch = (launch && { start: clause.start + launch.index, end: clause.start + launch.index + launch[0].length }) ?? matchesIn(text, clause, EVENT_RE).find((e) => e.end <= start) ?? matchesIn(text, clause, HAPPENS_RE).find((e) => e.end <= start && wordCount(text.slice(e.end, start)) <= 2) ?? happensOn(text, clause, start);
     const isDeadlineLead = /\bup\b|online|live|launch|ready|done|deliver|complet|finish|deadline|due|need|want|by|before|until|till/.test(lead);
-    if (eventMatch && !isDeadlineLead) {
+    // "admission starts by 1st Feb": still the day of the event, when nothing there is about the site
+    const eventBy =
+      !!eventMatch && /^(?:on\s+or\s+before|latest\s+by|by|before|until|till)(?:\s+the)?$/.test(lead) && !text.slice(eventMatch.end, qStart).trim() && !NOT_EVENT_RE.test(text.slice(clause.start, eventMatch.start));
+    const phrase = eventMatch || isDeadlineLead ? null : eventPhrase(text, clause, start, end);
+    if (phrase) {
+      out.push({ kind: 'event', decision: 4, ...phrase, clause, statement: cap(text.slice(phrase.start, phrase.end)) });
+      out.push(goLiveNotStated(phrase, clause, 'event', dateText));
+      continue;
+    }
+    if (eventMatch && (!isDeadlineLead || eventBy || launch)) {
       const gap = text.slice(eventMatch.end, qStart);
       const evStart = wordCount(gap) <= 2 ? eventMatch.start : qStart;
       const word = text.slice(eventMatch.start, eventMatch.end).toLowerCase();
       const verb = /^(?:is|falls|comes)$/.test(word) || new RegExp(`^(?:${HAPPENS_RE.source})$`, 'iu').test(word);
-      const eventName = verb ? 'event' : word;
+      const eventName = verb || /^admission/.test(word) ? 'event' : word;
+      let from = evStart;
       if (verb) {
         // "new batch starts 10 feb": up to 3 words before the verb say what happens
         const subject = /(?<![\p{L}\p{N}])(?:(?!(?:coz|because|since|as|so|and|but)\s)[\p{L}'’-]+\s+){0,5}$/iu.exec(text.slice(clause.start, eventMatch.start))![0];
-        const from = eventMatch.start - subject.length;
+        from = eventMatch.start - subject.length;
         out.push({ kind: 'event', decision: 4, start: from, end, clause, statement: cap(text.slice(from, end)) });
       } else out.push({ kind: 'event', decision: 4, start: evStart, end, clause, statement: cap(`${eventName} on ${dateText}`) });
-      out.push({
-        kind: 'event', decision: 4, start, end, clause,
-        statement: `Go-live date not stated (the ${eventName} is on ${dateText})`,
-        fixed: {
-          label: 'Unclear',
-          reason: `The ${eventName} date is not the same as the go-live date. The page usually needs to be live before it.`,
-          question: `Your ${eventName} is on ${dateText}. What date should it go live: a week before, or earlier?`,
-        },
-      });
+      out.push(goLiveNotStated({ start: from, end }, clause, eventName, dateText));
       continue;
     }
     // "Launch on 1 Jan for our shop opening": the event behind the date is part of the quote
@@ -884,13 +941,30 @@ function detectDates(text: string, clause: Piece): Raw[] {
   return out;
 }
 
+function goLiveNotStated(span: { start: number; end: number }, clause: Piece, eventName: string, dateText: string): Raw {
+  return {
+    kind: 'event', decision: 4, ...span, clause,
+    statement: `Go-live date not stated (the ${eventName} is on ${dateText})`,
+    fixed: {
+      label: 'Unclear',
+      reason: `The ${eventName} date is not the same as the go-live date. The page usually needs to be live before it.`,
+      question: `Your ${eventName} is on ${dateText}. What date should it go live: a week before, or earlier?`,
+    },
+  };
+}
+
 /**
  * One go-live date per message: with "live by 1 June" stated, "World Environment Day is 5 June" is the event
- * behind it, and the go-live date is no longer an open question.
+ * behind it, and the go-live date is no longer an open question. An event date alone is never a fact about the
+ * deadline: only the open question stays.
  */
-function keepGoLive(raws: Raw[], text: string): void {
-  const deadlines = raws.filter((r) => r.kind === 'deadline');
-  if (!deadlines.length) return;
+function keepGoLive(raws: Raw[], text: string, vague: VagueMatch[]): void {
+  // "needed next week" is not a date yet
+  const deadlines = raws.filter((r) => r.kind === 'deadline' && !vague.some((v) => overlaps(v, r)));
+  if (!deadlines.length) {
+    for (let i = raws.length - 1; i >= 0; i--) if (raws[i].kind === 'event' && !raws[i].fixed) raws.splice(i, 1);
+    return;
+  }
   const strong = deadlines.some((r) => r.strong);
   for (let i = raws.length - 1; i >= 0; i--) {
     const r = raws[i];
@@ -904,8 +978,29 @@ function keepGoLive(raws: Raw[], text: string): void {
   }
 }
 
+const PRICED = 'students?|customers?|members?|guests?|parents|people|users?|trips?|tours?|tickets?|rooms?|classes|courses?|products?|items?|plans?|packages?|fees?';
+const OTHER_AMOUNT_BEFORE = new RegExp(
+  `(?<![\\p{L}])(?:(?:${PRICED})\\s+(?:(?:will|can|should|have\\s+to|to)\\s+)?(?:pay|pays|paid|paying|costs?|starts?|starting|are|is|from|ranges?|at)|fees?|paid|already\\s+spent|advance|deposit)(?![\\p{L}])[^\\d]{0,20}$`,
+  'iu',
+);
+const OTHER_AMOUNT_AFTER =
+  /^\s*(?:(?:as\s+)?(?:an?\s+)?(?:advance|deposit)|(?:per|\/|an?)\s*(?:month|person|head|class|kg|day|hour|student|piece|night|plate|session|member|ticket|product|item)|each|monthly)(?![\p{L}])/iu;
+
+/** An amount that is not the budget: "students pay 2000 rs per month", "I paid 25k for my old site", "5000 advance". */
+function isOtherAmount(text: string, sentence: Piece, start: number, end: number): boolean {
+  const before = text.slice(sentence.start, start);
+  if (/(?<![\p{L}])budget(?![\p{L}])/iu.test(sentence.text)) return false;
+  return OTHER_AMOUNT_BEFORE.test(before) || OTHER_AMOUNT_AFTER.test(text.slice(end, sentence.end));
+}
+
+/** True when an answer only names an amount about something else ("5000 advance"). */
+export function namesOtherAmount(quote: string): boolean {
+  const all = { text: quote, start: 0, end: quote.length };
+  return matchesIn(quote, all, /\d[\d,]*/g).some((a) => isOtherAmount(quote, all, a.start, a.end));
+}
+
 function detectBudget(text: string, clause: Piece, sentence: Piece): Raw[] {
-  return matchesIn(text, clause, AMOUNT_RE).map(({ start, end }) => {
+  return matchesIn(text, clause, AMOUNT_RE).filter((a) => !isOtherAmount(text, sentence, a.start, a.end)).map(({ start, end }) => {
     const before = text.slice(clause.start, start);
     const bw = BUDGET_WORD_RE.exec(before);
     // "under 10k", "up to ₹15,000", "max 20k": the limit word is part of the figure
@@ -1019,7 +1114,13 @@ function resolve(raw: Raw, text: string, vague: VagueMatch[], wanted: Thing[]): 
 
   // "don't skip the blog": the negative word is about skipping
   const isWanted = wanted.some((t) => overlaps(t, raw));
-  const negAt = raw.kind === 'deadline' || raw.kind === 'event' || isWanted ? null : negationBefore(text, start, 3);
+  // "not more than 5 pages": an upper limit, not an exclusion
+  const atMost = raw.kind === 'pages' || raw.kind === 'revisions' ? /(?<![\p{L}])(?:not|no)\s+(?:more|greater)\s+than\s+$/iu.exec(text.slice(0, start)) : null;
+  if (atMost) {
+    start = atMost.index;
+    statement = `Up to ${lowerFirst(statement)}`;
+  }
+  const negAt = raw.kind === 'deadline' || raw.kind === 'event' || isWanted || atMost ? null : negationBefore(text, start, 3);
   const negAfterLen = raw.kind === 'deadline' || raw.kind === 'event' ? null : negationAfter(text.slice(end));
   const clauseHasNeg = CLAUSE_KINDS.includes(raw.kind) && text.slice(start, end).split(/\s+/).some(isNegationWord);
   if (negAt === null && negAfterLen !== null) {
@@ -1087,6 +1188,53 @@ function resolve(raw: Raw, text: string, vague: VagueMatch[], wanted: Thing[]): 
   if (raw.kind === 'deadline') statement = `Deadline: ${stripDeadlineLead(quote)}`;
   if (label === 'Unclear' && raw.kind === 'budget' && !question) question = getItem(5).question;
   return { start, end, p: { id: '', label, decision: raw.decision, statement, quote, reason, question, source: 'rule' } };
+}
+
+/** Only list words between two features: ", ", " or ", " system or ". */
+const LIST_GAP_RE = /^(?:\s|,|\/|&|(?<![\p{L}])(?:or|and|nor|any|even|online|customer|system|option|options|feature|features|section|page)(?![\p{L}]))*$/iu;
+
+/**
+ * "No login, payments or chat", "without blog, chat and login", "don't want booking or login": the negative
+ * word is about every feature in the list, up to the last "or" / "and". "No login, contact form" stays as it
+ * is, and "no login and gallery" can be read both ways, so the gallery is asked about.
+ */
+function carryNegation(resolved: { p: Point; raw: Raw; start: number; end: number }[], sentences: Piece[], text: string): void {
+  const features = resolved.filter((r) => r.raw.kind === 'feature').sort((a, b) => a.raw.start - b.raw.start);
+  for (const [i, first] of features.entries()) {
+    if (first.p.label !== 'Excluded' || first.start >= first.raw.start) continue;
+    const sentence = sentences.find((s) => s.start <= first.start && first.end <= s.end);
+    if (!sentence) continue;
+    const chain: { r: (typeof features)[number]; gap: string }[] = [];
+    let end = first.end;
+    for (const r of features.slice(i + 1)) {
+      const gap = text.slice(end, r.raw.start);
+      if (r.p.label !== 'Confirmed' || r.raw.end > sentence.end || !LIST_GAP_RE.test(gap)) break;
+      chain.push({ r, gap });
+      end = r.raw.end;
+    }
+    const lastGap = (re: RegExp) => chain.reduce((found, c, at) => (re.test(c.gap) ? at : found), -1);
+    const or = lastGap(/(?<![\p{L}])n?or(?![\p{L}])|\//iu);
+    const and = lastGap(/(?<![\p{L}])and(?![\p{L}])|&/iu);
+    const plainNo = /^no\s/i.test(first.p.quote);
+    const last = plainNo ? or : Math.max(or, and);
+    const wantedAfter = (c: { r: (typeof features)[number] }) => /^\s+(?:(?:is|are)\s+)?(?:needed|required|must|should|yes|chahiye|beku)(?![\p{L}])/iu.test(text.slice(c.r.raw.end));
+    const samePage = (r: (typeof features)[number]) => {
+      for (let k = resolved.length - 1; k >= 0; k--) if (resolved[k].raw.kind === 'pages' && resolved[k].p.label === 'Confirmed' && overlaps(resolved[k].raw, r.raw)) resolved.splice(k, 1);
+    };
+    if (last >= 0 && !wantedAfter(chain[last])) {
+      for (const { r } of chain.slice(0, last + 1)) {
+        samePage(r);
+        r.start = first.start;
+        r.end = r.raw.end;
+        r.p = { ...r.p, label: 'Excluded', quote: text.slice(r.start, r.end), statement: `No ${lowerName(r.raw.name ?? r.raw.statement)}` };
+      }
+    } else if (plainNo && and === 0 && !/(?:needed|required|necessary)$/i.test(first.p.quote)) {
+      const { r } = chain[0];
+      const name = r.raw.name ?? r.raw.statement;
+      samePage(r);
+      r.p = { ...r.p, label: 'Unclear', statement: `${name} (wanted or not?)`, reason: 'It follows a "no", so it can be read both ways.', question: featureQuestion([name]) };
+    }
+  }
 }
 
 /** The thing after "maybe" / "perhaps" in a quote: "and maybe a 3d room viewer" -> "3d room viewer". */
@@ -1160,7 +1308,7 @@ export function runRules(clientText: string): RuleResult {
     }
   }
 
-  keepGoLive(raws, text);
+  keepGoLive(raws, text, vagueAll);
   for (const s of sentences) {
     const b = raws.some((r) => r.business) ? null : findBusiness(text, s);
     // "website for my clothing business" already says it
@@ -1209,6 +1357,7 @@ export function runRules(clientText: string): RuleResult {
     if (resolved.some((r) => r.p.decision === p.decision && r.p.label === p.label && r.p.quote === p.quote && r.p.statement === p.statement)) continue;
     resolved.push({ p, raw, ...span });
   }
+  carryNegation(resolved, sentences, text);
   for (const d of drops) {
     const decision = d.things.every((t) => t.page) ? 2 : 3;
     resolved.push({

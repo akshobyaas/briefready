@@ -76,8 +76,8 @@ describe('new test requests, rules-only', () => {
   it('school event page: annual day is an event date, go-live Unclear; approval is not content', () => {
     const a = run('school');
     expectHas(a, 'Confirmed', /single page/i, 1);
-    expectHas(a, 'Confirmed', /annual day is on 20 Feb/i, 4);
-    expectHas(a, 'Unclear', /20 Feb/, 4);
+    expectHas(a, 'Unclear', /annual day is on 20 Feb/i, 4);
+    expect(a.points.filter((p) => p.decision === 4)).toHaveLength(1);
     expect(question(a, 4)).toMatch(/annual day is on 20 Feb.*go live/i);
     expectHas(a, 'Confirmed', /registration form/i, 3);
     expectHas(a, 'Confirmed', /principal will give final approval/i, 8);
@@ -135,13 +135,13 @@ describe('new test requests with typical AI output', () => {
   const ai = (label: Label, decision: number | 'other', quote: string) =>
     ({ id: '', label, decision, statement: quote, quote, source: 'ai' as const, ...(label === 'Unclear' ? { reason: 'r', question: 'q?' } : {}) });
 
-  it('school: the event date survives when the AI confirms the same sentence', () => {
+  it('school: the event date stays the open go-live question when the AI confirms the same sentence', () => {
     const { analysis } = analyzeWithAi(NEW_REQUESTS.school, [
       ai('Confirmed', 4, 'Our school annual day is on 20 Feb.'),
       ai('Confirmed', 2, 'We need a single page with event details, a schedule and a registration form for parents.'),
       ai('Confirmed', 8, 'The principal will give final approval.'),
     ]);
-    expect(has(analysis, 'Confirmed', /annual day is on 20 Feb/, 4)).toBe(true);
+    expect(has(analysis, 'Confirmed', /20 Feb/, 4)).toBe(false);
     expect(has(analysis, 'Unclear', /20 Feb/, 4)).toBe(true);
     // the AI's own Confirmed deadline is not used: the event date is not the go-live date
     expect(analysis.points.some((p) => p.source === 'ai' && p.decision === 4)).toBe(false);

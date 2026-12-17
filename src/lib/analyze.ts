@@ -323,7 +323,17 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   // that quotes the same words for the same decision
   const flags = rulePoints.filter((r) => r.label === 'Unclear' && !r.warning).map((r) => ({ decision: r.decision, q: normalize(r.quote) }));
   // filter the AI points before merging, so a rule point that duplicates a removed AI point is kept
+  const events = rulePoints.filter((r) => /^Go-live date not stated/.test(r.statement)).map((r) => findQuote(clientText, r.quote));
+  // the event date is one open question: the AI's points about the same event, or a "need site before that", are left out
+  const sameEvent = (p: Point) => {
+    if (!events.length || (p.decision !== 4 && p.decision !== 'other')) return false;
+    const s = findQuote(clientText, p.quote);
+    if (s && events.some((e) => e && e.start <= s.start && s.end <= e.end)) return true;
+    if (isEventDate(p.quote)) return true;
+    return p.decision === 4 && !hasNativeScript(p.quote) && !hasDate(p.quote) && !findVagueMatches(p.quote).length;
+  };
   const aiKept = safe.filter((p) => {
+    if (sameEvent(p)) return false;
     // an AI Unclear point that only re-flags a concrete value the rules confirmed
     if (isRedundantAiUnclear(p, rulePoints)) return false;
     if (p.label === 'Unclear') return true;
@@ -526,7 +536,7 @@ function addsToDate(p: Point): boolean {
 }
 
 /** True when a deadline names a date, a duration, or says there is none. */
-const hasDate = (text: string) => DATE_WORD_RE.test(text);
+export const hasDate = (text: string) => DATE_WORD_RE.test(text);
 
 /** True when the quote holds a concrete value: a date, a duration, a ₹ amount or a page count. */
 export function hasConcreteValue(quote: string): boolean {

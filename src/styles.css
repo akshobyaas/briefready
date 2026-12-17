@@ -2189,3 +2189,23 @@ html {
 .reply-panel .request-input {
   margin-top: 6px;
 }
+
+/* Phones: the reply button sits in the bottom bar, next to "Open brief", so the bar never covers it */
+.bar-reply {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .reply-cta {
+    display: none;
+  }
+
+  .bar-reply {
+    display: inline-flex;
+  }
+
+  .review-bar .btn {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}

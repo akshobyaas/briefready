@@ -159,6 +159,8 @@ export async function analyzeWithGemini(clientText: string, opts: GeminiOptions)
   const totalMs = opts.totalMs ?? TOTAL_TIMEOUT_MS;
   const deadline = Date.now() + totalMs;
   const { text, map } = maskContacts(clientText);
+  // the questions may quote the client's number too; without its index it cannot be mixed up with the reply's own
+  const context = opts.context?.map((q) => maskContacts(q).text.replace(/\[(phone|email) \d+\]/g, '[$1]'));
   let lastError = 'unknown error';
   for (let i = 0; i < 2; i++) {
     const left = deadline - Date.now();
@@ -172,7 +174,7 @@ export async function analyzeWithGemini(clientText: string, opts: GeminiOptions)
     const used = model;
     const report = (outcome: AttemptOutcome) => opts.onAttempt?.({ attempt: i + 1, model: used, ms: Date.now() - started, outcome, ...log });
     try {
-      const points = await attempt(text, model, timeoutMs, opts, log);
+      const points = await attempt(text, model, timeoutMs, { ...opts, context }, log);
       report('ok');
       const restored = points.map((p) => ({
         ...p,

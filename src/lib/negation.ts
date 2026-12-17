@@ -51,12 +51,15 @@ const INDIC_NEGATION_AFTER_RE = new RegExp(
   'iu',
 );
 
+/** "Login - no", "payments no", "Payment: not needed", "Online payments? No." */
+const ANSWERED_NO_RE = /^(?:\s*[-–:?]\s*|\s+)(?:(?:no|nope)(?=\s*(?:$|[.,;!\n]))|no\s+need(?![\p{L}])|not\s+(?:needed|required|necessary|wanted)(?![\p{L}]))/iu;
+
 /** When the text right after a thing says it is not needed, returns the length of that phrase. */
 export function negationAfter(textAfter: string): number | null {
   const native = /^(?:\s+[\p{L}\p{M}]+){1,3}/u.exec(textAfter);
   const hit = native && hasNativeScript(native[0]) ? NATIVE_NEGATION_RE.exec(native[0]) : null;
   if (hit) return hit.index + hit[0].length;
-  const m = NEGATION_AFTER_RE.exec(textAfter) ?? INDIC_NEGATION_AFTER_RE.exec(textAfter);
+  const m = ANSWERED_NO_RE.exec(textAfter) ?? NEGATION_AFTER_RE.exec(textAfter) ?? INDIC_NEGATION_AFTER_RE.exec(textAfter);
   return m ? m[0].length : null;
 }
 

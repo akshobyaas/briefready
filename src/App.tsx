@@ -45,7 +45,7 @@ function startProject(m0: Message): SavedProject {
 /** The project after its messages or choices changed: rebuild the brief, keeping the user's edits. */
 function rebuilt(p: SavedProject, messages: Message[], choices: Record<string, Choice>): SavedProject {
   const nextAuto = buildBrief(combine(messages, choices).analysis);
-  return { ...p, messages, choices, brief: mergeBrief(p.brief, p.autoBrief, nextAuto, p.edits), autoBrief: nextAuto };
+  return { ...p, messages, choices, brief: mergeBrief(p.brief, p.autoBrief, nextAuto, p.edits, messages.length === p.messages.length), autoBrief: nextAuto };
 }
 
 /** After a reload, an AI review that was still running is gone: say so, and offer to try again. */
@@ -214,7 +214,7 @@ export default function App() {
     }
     setReplyError(null);
     if (isRepeat(JSON.stringify(['reply', evidence, privateMode]))) return false;
-    const sent = p.sent ?? snapshotQuestions(p.brief, includeFinish ? finish : []);
+    const sent = p.sent ?? snapshotQuestions(p.brief, includeFinish ? finish : [], p.autoBrief);
     const ra = analyzeReply(evidence, sent, null);
     const empty = looksEmpty(ra.analysis);
     const readable = worthAiCall(ra.analysis);
@@ -244,7 +244,7 @@ export default function App() {
   const onBriefChange = (b: Brief) => setProject((cur) => (cur ? { ...cur, brief: b, edits: trackEdits(cur.edits, cur.brief, b) } : cur));
 
   /** The questions were copied: keep exactly what was sent, so numbered replies match it. */
-  const onCopied = (finishSent: FinishLine[]) => setProject((cur) => (cur ? { ...cur, sent: snapshotQuestions(cur.brief, finishSent) } : cur));
+  const onCopied = (finishSent: FinishLine[]) => setProject((cur) => (cur ? { ...cur, sent: snapshotQuestions(cur.brief, finishSent, cur.autoBrief) } : cur));
 
   const copyFollowUp = async () => {
     const p = projectRef.current;

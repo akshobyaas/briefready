@@ -7,7 +7,8 @@
  * light of its question ("2. 5" to the pages question means 5 pages).
  */
 
-import { analyzeRulesOnly, analyzeWithAi, buildAnalysis } from './analyze';
+import { analyzeRulesOnly, analyzeWithAi, buildAnalysis, hasDate } from './analyze';
+import { namesOtherAmount, namesOtherDate, parseAmounts } from './ruleEngine';
 import { getItem, saysNotSettled } from './checklist';
 import { isNegationWord } from './negation';
 import { findVagueMatches } from './vagueWords';
@@ -88,7 +89,16 @@ export function blankMarkers(text: string, answers: NumberedAnswer[]): string {
 }
 
 const YES_NO_RE = /^(?:yes|yeah|yep|yup|ok|okay|sure|fine|haan|ha|hmm|no|nope|nah)[\s.!]*$/i;
-const UNSURE_RE = /^(?:not\s+sure|don'?t\s+know|dont\s+know|no\s+idea|will\s+(?:tell|confirm|let\s+you\s+know|check)|let\s+me\s+(?:check|think)|pata\s+nahi|gottilla)/i;
+const UNSURE_RE = /^(?:not\s+sure|don'?t\s+know|dont\s+know|no\s+idea|will\s+(?:tell|confirm|let\s+you\s+know|check)|let\s+me\s+(?:check|think)|pata\s+nahi|gottilla|(?:you|u)\s+(?:can\s+|only\s+)?(?:decide|suggest|tell|choose|pick)|(?:it(?:'?s|\s+is)?\s+)?(?:up\s+to\s+(?:you|u)|depends)|whatever|as\s+(?:per\s+)?(?:you|u)r?(?![\p{L}])|(?:(?:we\s+)?(?:can|will|shall)\s+|let['’]?s\s+)?(?:discuss|talk)|any(?:thing)?\s+(?:is\s+)?(?:fine|ok))/iu;
+const HAS_NUMBER_RE = /\d|(?<![\p{L}])(?:one|two|three|four|five|six|seven|eight|nine|ten|single|once|twice|unlimited)(?![\p{L}])/iu;
+
+/** Budget, deadline, pages and revisions are settled only by a value: an amount, a date, a number. */
+function hasValue(decision: number, quote: string): boolean {
+  if (decision === 5) return parseAmounts(quote) !== null && !namesOtherAmount(quote);
+  if (decision === 4) return hasDate(quote) && !namesOtherDate(quote);
+  if (decision === 2 || decision === 9) return HAS_NUMBER_RE.test(quote);
+  return true;
+}
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, single: 1 };
 
 /**
@@ -146,6 +156,9 @@ export function interpretAnswer(text: string, a: NumberedAnswer, q: SentQuestion
     else if (q.decision === 5 && n >= 500) statement = `Budget: ₹${n.toLocaleString('en-IN')}`;
     else if (q.decision === 9 && n <= 10) statement = `${n} round${n === 1 ? '' : 's'} of revisions`;
     else return { ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`, reason: 'Just a number. Check what it refers to.', question: q.text };
+  }
+  if (n === null && !hasValue(q.decision, quote)) {
+    return { ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`, reason: 'This answer does not give a clear value. Ask again.', question: q.text };
   }
   return { ...base, label: 'Confirmed', statement };
 }
