@@ -41,7 +41,7 @@ export const FINISH_TEMPLATES: FinishTemplate[] = [
     feature: 'Booking or appointments',
     line: 'What is booked, slots, confirmation',
     question: 'What can be booked, in which time slots? Should customers get confirmation by WhatsApp, SMS or email?',
-    detect: /\b(?:book|booking|bookings|appointments?)\b/i,
+    detect: /\b(?:book|booking|bookings|appointments?|reserve|reservations?|trial\s+(?:class|session)(?:es|s)?)\b/i,
     answer: /\b(?:slots?|\d{1,2}\s*(?:am|pm)|morning|evening|hour|minutes?)\b[^.!?\n]*\b(?:confirm\w*|sms|whatsapp|email)\b/i,
   },
   {
@@ -73,7 +73,7 @@ export const FINISH_TEMPLATES: FinishTemplate[] = [
     feature: 'Gallery or portfolio',
     line: 'Number of photos and categories',
     question: 'Roughly how many photos, in which categories?',
-    detect: /\b(?:gallery|portfolio)\b/i,
+    detect: /\b(?:gallery|portfolio|(?:photos?|pictures?|images?)\s+of\s+(?:our|my|the)\s+\w+)\b/i,
     answer: /\b\d+\s+(?:photos?|pictures?|images?)\b[^.!?\n]*/i,
   },
   {

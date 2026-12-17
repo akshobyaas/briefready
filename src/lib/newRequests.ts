@@ -21,6 +21,8 @@ export const NEW_REQUESTS = {
   oldSite: 'Make the new website same as our old site but with online payments. The old site has 4 pages. Budget is 30k.',
   candles:
     'Need an online store for my handmade candles. Customers should pay by UPI and cards, no cash on delivery. Around 30 products to start. My sister will handle product photos. Launch before Diwali. Should be mobile friendly and SEO friendly.',
+  yogaStudio:
+    'Hi, I run a yoga studio in Kuvempunagar. Need a website where people can see class timings and book a trial class. Should have a gallery of our studio, my wife will send photos. Something modern and calm. Budget around 20-25k, can stretch to 30k if needed. Want it live before 1st January. No online payments for now, we collect at the studio. Also WhatsApp button would be nice.',
   coaching:
     'Bhai, mere coaching centre ke liye website chahiye. Courses, fees aur contact page. Domain already hai coachingpro.in. 2 revisions chalega. Final approval mera hoga. Jaldi chahiye, budget 20k max. Login wala kuch nahi chahiye.',
 };

@@ -7,7 +7,7 @@ import { CHECKLIST, coveringKeyword, getItem, isCovered, mentionedQuestion, says
 import { verifyPoints } from './evidence';
 import { findQuote, normalize } from './normalize';
 import { isNegationWord } from './negation';
-import { amountCount, budgetQuestion, featureKeys, parseAmounts, runRules, vagueDetails } from './ruleEngine';
+import { amountCount, budgetQuestion, ceilingPoint, featureKeys, findBudgetCeilings, parseAmounts, runRules, settlesPages, vagueDetails } from './ruleEngine';
 import { findVagueMatches } from './vagueWords';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
@@ -40,6 +40,8 @@ export function computeDecisions(points: Point[], clientText: string): DecisionS
     const mine = points.filter((p) => p.decision === item.id);
     let status: DecisionState['status'];
     if (mine.some((p) => p.label === 'Unclear')) status = 'unclear';
+    // pages: only a count or a list of pages settles it; one mentioned page ("a gallery") does not
+    else if (item.id === 2 && mine.length) status = mine.some((p) => p.label === 'Confirmed' && (settlesPages(p.quote) || settlesPages(p.statement))) ? 'settled' : 'mentioned';
     else if (mine.some((p) => p.label === 'Confirmed' || p.label === 'Excluded')) status = 'settled';
     else if (isCovered(item.id, clientText)) status = 'mentioned';
     else status = 'missing';
@@ -162,8 +164,49 @@ export function twoBudgets(points: Point[]): Point[] {
   );
 }
 
+/**
+ * A range with a stated maximum ("around 20-25k, can stretch to 30k if needed") is one budget point:
+ * every budget point (AI or rule) inside it is replaced by the single rule point for the whole phrase.
+ */
+export function oneCeilingBudget(points: Point[], clientText: string): Point[] {
+  let out = points;
+  for (const c of findBudgetCeilings(clientText)) {
+    const inside = (p: Point) => {
+      if (p.decision !== 5) return false;
+      const s = findQuote(clientText, p.quote);
+      return !!s && s.start < c.end && c.start < s.end;
+    };
+    const at = out.findIndex(inside);
+    if (at < 0) continue;
+    const keep = ceilingPoint(c, out[at].id);
+    out = out.flatMap((p, i) => (i === at ? [keep] : inside(p) ? [] : [p]));
+  }
+  return out;
+}
+
+/**
+ * Look and feel is one question: several Unclear design points ("modern" ... "nice design") become one,
+ * quoting the words from the first to the last when they are in one sentence, else the first.
+ */
+export function oneDesignPoint(points: Point[], clientText: string): Point[] {
+  const design = points.filter((p) => p.label === 'Unclear' && p.decision === 7 && !p.sticky);
+  if (design.length < 2) return points;
+  const first = design[0];
+  const spans = design.map((p) => findQuote(clientText, p.quote));
+  let quote = first.quote;
+  if (spans.every((s) => s)) {
+    const start = Math.min(...spans.map((s) => s!.start));
+    const end = Math.max(...spans.map((s) => s!.end));
+    const span = clientText.slice(start, end);
+    if (!/[.!?\n]\s/.test(span) && span.split(/\s+/).length <= 12) quote = span;
+  }
+  const words = [...new Set(design.map((p) => /"([^"]+)"/.exec(p.statement)?.[1] ?? p.quote))];
+  const merged: Point = { ...first, quote, statement: `Look and feel is a matter of taste: ${words.map((w) => `"${w}"`).join(', ')}` };
+  return points.flatMap((p) => (p === first ? [merged] : design.includes(p) ? [] : [p]));
+}
+
 export function buildAnalysis(clientText: string, allPoints: Point[], ignored: string[], mode: Analysis['mode']): Analysis {
-  const points = dedupeUnclear(twoBudgets(excludedWins(allPoints, clientText)), clientText);
+  const points = oneDesignPoint(dedupeUnclear(twoBudgets(oneCeilingBudget(excludedWins(allPoints, clientText), clientText)), clientText), clientText);
   const decisions = computeDecisions(points, clientText);
   const missing = decisions.filter((d) => d.status === 'missing').map((d) => d.item);
   const settledCount = decisions.filter((d) => d.status === 'settled').length;

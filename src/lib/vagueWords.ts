@@ -84,6 +84,11 @@ const COMPARE_PHRASES = new Set(['same as', 'similar to']);
 const COMPARE_OBJECT = /^[ \t]+(?:[\p{L}\p{N}'’-]+[ \t]+){0,4}?[\p{L}\p{N}'’-]*?(?:site|website|app|store|shop|page|one|design)(?![\p{L}\p{N}])|^[ \t]+[\p{L}\p{N}'’-]+(?:[ \t]+[\p{L}\p{N}'’-]+)?/iu;
 const COMPARE_STOP = /\s+(?:but|with|and|so|because|except|plus)(?![\p{L}])[\s\S]*$/iu;
 
+/** "nice" is vague only when it describes the look: "nice design", "nice and clean look", "looks nice", "should look nice". */
+const NICE_LOOK_AFTER =
+  /^(?:\s+(?:and|,)\s+[\p{L}-]+)?\s+(?:design|designs|look|looks|looking|layout|feel|colou?rs?|theme|style|ui|website|web\s+site|site|page|pages|app|logo|fonts?)(?![\p{L}])/iu;
+const NICE_LOOK_BEFORE = /(?<![\p{L}])(?:look|looks|looking|feel|feels|feeling|design\s+(?:is|should\s+be|must\s+be))\s+(?:(?:very|really|quite|so|clean\s+and|simple\s+and)\s+)?$/iu;
+
 /** Words that only count as vague when a number follows ("about 200", "around 15k"). */
 const APPROX_WORDS = new Set(['about', 'around', 'approximately']);
 
@@ -113,6 +118,8 @@ export function findVagueMatches(text: string): VagueMatch[] {
         const start = m.index;
         let end = start + m[0].length;
         if (PROJECT_SIZE_WORDS.has(phrase) && !PROJECT_AFTER.test(text.slice(end))) continue;
+        // "nice design", "looks nice": about the look; "WhatsApp button would be nice": a wish, not vague design
+        if (phrase === 'nice' && !NICE_LOOK_AFTER.test(text.slice(end)) && !NICE_LOOK_BEFORE.test(text.slice(0, start))) continue;
         if (COMPARE_PHRASES.has(phrase)) {
           const obj = COMPARE_OBJECT.exec(text.slice(end));
           if (obj) end += obj[0].replace(COMPARE_STOP, '').replace(/[\s.,;:!?]+$/, '').length;

@@ -68,6 +68,8 @@ interface FeatureDef {
   re: string;
   name: (m: string) => string;
   family?: string;
+  /** Not a feature inside a clause about who sends the content ("we will send photos of our products"). */
+  notInContent?: boolean;
 }
 const FEATURES: FeatureDef[] = [
   { re: 'whatsapp\\s+(?:me|us)\\s+to\\s+(?:book|order|enquire)', name: (m) => (/order/i.test(m) ? 'Orders' : /enquire/i.test(m) ? 'Enquiries' : 'Booking') + ' via WhatsApp' },
@@ -77,7 +79,10 @@ const FEATURES: FeatureDef[] = [
   { re: 'pay\\s+(?:the\\s+|their\\s+)?(?:monthly\\s+|membership\\s+|class\\s+|course\\s+|school\\s+)?fees?(?:\\s+online)?|(?:fee|fees)\\s+payments?|online\\s+fee\\s+payments?', name: () => 'Online fee payment', family: 'payments' },
   { re: 'members?(?:hip)?\\s+(?:login|area|portal|plans?|cards?)|memberships?', name: () => 'Membership', family: 'login' },
   { re: '(?:class|batch|course)\\s+(?:timings?|schedules?|timetables?)|timetable', name: (m) => cap(m) },
-  { re: '(?:table|room|class|appointment|slot)\\s+bookings?|book\\s+(?:a\\s+)?(?:table|room|class|slot|appointment)s?', name: (m) => cap(m) },
+  {
+    re: '(?:table|room|class|appointment|slot|trial|demo)\\s+bookings?|(?:book|reserve)\\s+(?:a\\s+|an\\s+|your\\s+)?(?:free\\s+|trial\\s+|demo\\s+|first\\s+)?(?:table|room|class|slot|appointment|session|consultation|seat)s?|(?:free\\s+)?trial\\s+(?:class|session)(?:es|s)?',
+    name: (m) => cap(m),
+  },
   { re: 'cash\\s+on\\s+delivery|cod', name: () => 'Cash on delivery', family: 'cod' },
   {
     re: `pay\\s+(?:by|via|through|using|with)\\s+${PAY_METHOD}(?:\\s*(?:,|and|or|&|\\/)\\s*${PAY_METHOD})*|${PAY_METHOD}(?:\\s*(?:,|and|or|&|\\/)\\s*${PAY_METHOD})*\\s+payments?`,
@@ -92,7 +97,9 @@ const FEATURES: FeatureDef[] = [
   { re: 'buy\\s+online|online\\s+buying|online\\s+shopping|purchase\\s+online|sell\\s+online|online\\s+sales', name: () => 'Online buying', family: 'buying' },
   { re: 'online\\s+orders?|online\\s+ordering|order\\s+online|ordering|(?<!in\\s)orders?', name: () => 'Online orders', family: 'buying' },
   { re: 'enquiry|enquiries|inquiry|inquiries', name: () => 'Customers can send an enquiry' },
-  { re: 'bookings?|appointments?', name: () => 'Booking' },
+  { re: 'bookings?|appointments?|book(?!\\s+(?:stores?|shops?|stalls?))|reserve|reservations?', name: () => 'Booking' },
+  // "photos of our studio" is a gallery; in a content clause ("we will send photos of our products") it is not
+  { re: '(?:photo\\s+)?gallery|(?:photos?|pictures?|images?)\\s+of\\s+(?:our|my|the)\\s+[\\p{L}]+', name: () => 'Gallery', notInContent: true },
   { re: 'blog', name: () => 'Blog' },
   { re: 'live\\s+chat|chat', name: () => 'Chat' },
   { re: 'google\\s+maps?|location\\s+map|maps?', name: () => 'Map' },
@@ -233,6 +240,71 @@ export function amountCount(q: string): number {
   return [...q.matchAll(new RegExp(AMOUNT_RE.source, 'giu'))].length;
 }
 
+/** Between a figure and a higher ceiling: ", can stretch to", "but we can go up to", "willing to go till". */
+const CEILING_LINK_RE =
+  /^[\s,;-]*(?:(?:but|and|or)\s+)?(?:(?:i|we)\s+)?(?:can|could|may|might|will|am\s+willing\s+to|are\s+willing\s+to|willing\s+to)\s+(?:stretch|go|increase|extend|push|pay|spend)(?:\s+(?:it|up|higher|a\s+bit|a\s+little))*\s+(?:to|till|until|upto|up\s+to)\s*$/i;
+const CEILING_TAIL_RE = /^\s+(?:if\s+(?:really\s+)?(?:needed|required|necessary)|at\s+(?:the\s+)?most|max(?:imum)?)(?![\p{L}])/iu;
+const CEILING_SOFT_RE = /(?<![\p{L}])(?:around|about|approx(?:imately)?|roughly|flexible|negotiable|not\s+fixed)(?![\p{L}])/iu;
+
+export interface BudgetCeiling {
+  start: number;
+  end: number;
+  quote: string;
+  /** The usual figure or range: [a] or [a, b]. */
+  usual: number[];
+  /** The stated maximum. */
+  max: number;
+  /** Part of it is approximate ("around 20-25k"). */
+  soft: boolean;
+}
+
+/**
+ * "Budget around 20-25k, can stretch to 30k if needed": a figure or range plus a higher stated maximum is
+ * ONE budget (a range with a ceiling), never two competing figures.
+ */
+export function findBudgetCeilings(text: string): BudgetCeiling[] {
+  const out: BudgetCeiling[] = [];
+  for (const sentence of splitSentences(text)) {
+    const amounts = [...sentence.text.matchAll(new RegExp(AMOUNT_RE.source, 'giu'))].map((m) => ({
+      start: sentence.start + m.index,
+      end: sentence.start + m.index + m[0].length,
+    }));
+    for (let i = 0; i + 1 < amounts.length; i++) {
+      const a = amounts[i];
+      const b = amounts[i + 1];
+      if (!CEILING_LINK_RE.test(text.slice(a.end, b.start))) continue;
+      const usual = parseAmounts(text.slice(a.start, a.end));
+      const maxAmounts = parseAmounts(text.slice(b.start, b.end));
+      if (!usual || !maxAmounts || maxAmounts.length !== 1 || maxAmounts[0] <= Math.max(...usual)) continue;
+      // the budget word and an approximate word before the figure ("Budget around 20-25k")
+      const before = text.slice(sentence.start, a.start);
+      const lead = /(?<![\p{L}])(?:(?:my|our|the|total)\s+)?(?:budget|cost|price)(?:\s+(?:is|of|will\s+be|:))?\s*(?:(?:around|about|approx(?:imately)?|roughly|under|within|max(?:imum)?)\s+)?$|(?<![\p{L}])(?:around|about|approx(?:imately)?|roughly)\s+$/iu.exec(before);
+      const start = lead ? sentence.start + lead.index : a.start;
+      const tail = CEILING_TAIL_RE.exec(text.slice(b.end, sentence.end));
+      const end = b.end + (tail ? tail[0].length : 0);
+      const quote = text.slice(start, end);
+      out.push({ start, end, quote, usual, max: maxAmounts[0], soft: CEILING_SOFT_RE.test(quote) });
+      i++;
+    }
+  }
+  return out;
+}
+
+/** The one budget point for a range with a stated maximum. */
+export function ceilingPoint(c: BudgetCeiling, id = ''): Point {
+  const usual = c.usual.length === 2 ? `₹${inr(c.usual[0])}–${inr(c.usual[1])}` : `₹${inr(c.usual[0])}`;
+  const max = `₹${inr(c.max)}`;
+  const base = { id, decision: 5 as const, quote: c.quote, source: 'rule' as const, sticky: true };
+  if (!c.soft) return { ...base, label: 'Confirmed', statement: `Budget: ${usual}, up to ${max} at most` };
+  return {
+    ...base,
+    label: 'Unclear',
+    statement: `Budget: about ${usual}, up to ${max} at most`,
+    reason: 'The client gives a range and a maximum, but the range is approximate.',
+    question: `Should I quote within ${usual}, with ${max} as the absolute maximum?`,
+  };
+}
+
 function questionForVague(v: VagueMatch, decision: DecisionRef): string {
   const q = v.quote;
   switch (v.group.key) {
@@ -342,6 +414,16 @@ function detectProject(text: string, clause: Piece, vague: VagueMatch[]): Raw[] 
   return [];
 }
 
+/**
+ * Pages are settled only by a page count ("5-page", "4 pages") or an explicit list of two or more pages
+ * ("Home, About, Contact"). One mentioned page ("a gallery", "contact page") is not a decision on pages.
+ */
+export function settlesPages(quote: string): boolean {
+  for (const m of quote.matchAll(new RegExp(PAGE_COUNT_RE.source, 'giu'))) if (!PAGE_RANGE_RE.test(m[1])) return true;
+  for (const m of quote.matchAll(new RegExp(PAGE_RUN_RE.source, 'giu'))) if (m[0].split(PAGE_SEP_RE).filter((x) => x.trim()).length >= 2) return true;
+  return false;
+}
+
 function detectPages(text: string, sentence: Piece): Raw[] {
   const out: Raw[] = [];
   for (const { start, end, m } of matchesIn(text, sentence, PAGE_COUNT_RE)) {
@@ -371,9 +453,10 @@ function detectPages(text: string, sentence: Piece): Raw[] {
   return out;
 }
 
-function detectFeatures(text: string, clause: Piece): Raw[] {
+function detectFeatures(text: string, clause: Piece, isContent = false): Raw[] {
   const found: { start: number; end: number; def: FeatureDef }[] = [];
   for (const def of FEATURE_RES) {
+    if (isContent && def.notInContent && !/gallery/i.test(clause.text)) continue;
     for (const { start, end } of matchesIn(text, clause, def.rx)) found.push({ start, end, def });
   }
   found.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
@@ -624,11 +707,18 @@ export function runRules(clientText: string): RuleResult {
     for (const clause of clauses) {
       const isContent = CONTENT_RE.test(clause.text);
       raws.push(...detectProject(text, clause, vagueAll));
-      raws.push(...detectFeatures(text, clause));
+      raws.push(...detectFeatures(text, clause, isContent));
       if (!isContent) raws.push(...detectDates(text, clause));
       raws.push(...detectBudget(text, clause, sentence));
       raws.push(...detectClauseFacts(text, clause));
     }
+  }
+
+  // "Home, About, Gallery, Contact" is a list of pages: the gallery there is a page, not a separate feature
+  const pageLists = raws.filter((r) => r.kind === 'pages' && /^Pages: .+,/.test(r.statement));
+  for (let i = raws.length - 1; i >= 0; i--) {
+    const r = raws[i];
+    if (r.kind === 'feature' && r.name === 'Gallery' && pageLists.some((l) => overlaps(l, r))) raws.splice(i, 1);
   }
 
   // resolve labels, drop exact duplicates
@@ -637,6 +727,16 @@ export function runRules(clientText: string): RuleResult {
     const { p, ...span } = resolve(raw, text, vagueAll);
     if (resolved.some((r) => r.p.decision === p.decision && r.p.label === p.label && r.p.quote === p.quote && r.p.statement === p.statement)) continue;
     resolved.push({ p, raw, ...span });
+  }
+
+  // a range with a stated maximum ("around 20-25k, can stretch to 30k") is one budget point
+  for (const c of findBudgetCeilings(text)) {
+    if (!sentences.some((s) => s.start <= c.start && c.end <= s.end)) continue;
+    const at = resolved.findIndex((r) => r.p.decision === 5 && overlaps(r, c));
+    for (let i = resolved.length - 1; i >= 0; i--) if (resolved[i].p.decision === 5 && overlaps(resolved[i], c)) resolved.splice(i, 1);
+    const clause = { text: c.quote, start: c.start, end: c.end };
+    const entry = { start: c.start, end: c.end, raw: { kind: 'budget' as const, decision: 5, start: c.start, end: c.end, statement: '', clause }, p: ceilingPoint(c) };
+    resolved.splice(at < 0 ? resolved.length : at, 0, entry);
   }
 
   // contradictions: the same feature family both excluded and required ("no account to browse" + "must log in")
@@ -719,12 +819,14 @@ export function runRules(clientText: string): RuleResult {
       if (m) segStart = c.start + m.index + m[0].length;
     }
     for (const cand of candidates) {
-      const lead = /^(?:(?:and|also|but|so|then|plus|please)\s+)*(?:(?:we|i)\s+)?(?:(?:would\s+like|want|need|wish|plan)\s+(?:to\s+)?)?/i.exec(text.slice(cand.start, cand.end));
+      const lead = /^(?:(?:and|also|but|so|then|plus|please)\s+)*(?:(?:we|i)\s+)?(?:(?:would\s+like|want|need|wish|plan)\s+(?:to\s+)?)?(?:(?:it\s+)?(?:should|must)\s+(?:have|include)\s+(?:a\s+|an\s+)?)?/i.exec(text.slice(cand.start, cand.end));
       const start = cand.start + (lead ? lead[0].length : 0);
       if (start > r.start) continue;
       const span = { start, end: cand.end };
       const quote = text.slice(start, cand.end);
       if (wordCount(quote) > 12 || wordCount(quote) < wordCount(r.p.quote) + 2) continue;
+      // "WhatsApp button would be nice": a wish about the feature, so the quote stays the feature itself
+      if (/(?<![\p{L}])(?:would|will)\s+be\s+(?:nice|good|great|helpful|useful)(?![\p{L}])/iu.test(quote)) continue;
       if (quote.split(/\s+/).some(isNegationWord) || negationAfter(text.slice(cand.end)) !== null) continue;
       // "call me or WhatsApp me": an either/or keeps the short quote
       if (/(?<![\p{L}])or(?![\p{L}])/iu.test(quote)) continue;

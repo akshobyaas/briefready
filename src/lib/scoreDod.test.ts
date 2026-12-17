@@ -39,8 +39,8 @@ describe('weights', () => {
 });
 
 describe('S1: example 3 (dental, everything stated)', () => {
-  // ROUND3.md expects 90+, but with its own weights the settled decisions (1-6, 8, 9) add up to exactly 88:
-  // design, "done", domain and support are never mentioned. The score is not inflated to reach 90.
+  // With the ROUND3.md weights the settled decisions (1-6, 8, 9) add up to exactly 88: design, "done",
+  // domain and support are never mentioned.
   it('is Ready to quote with a high score (88); Ask this first is not a blocker', () => {
     const { score } = flow(EXAMPLES[2].text).state();
     expect(score.ready).toBe(true);

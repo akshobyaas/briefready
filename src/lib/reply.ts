@@ -95,6 +95,10 @@ const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4
  * Short "yes"/"no", "not sure" and answers with a negative word stay Unclear: the client did not
  * clearly pick an option.
  */
+/** An answer about the look: a site or link, a colour, a style or design word, or "like ...". */
+const DESIGN_ANSWER_RE =
+  /(?<![\p{L}])(?:design|colou?rs?|theme|style|look|looks|feel|font|fonts|layout|like|similar|minimal|dark|light|bright|pastel|calm|elegant|red|blue|green|yellow|orange|purple|pink|black|white|gold|golden|grey|gray|brown|maroon|navy|teal|beige|cream|site|sites|website|websites|instagram|pinterest)(?![\p{L}])|https?:\/\/|www\.|\w\.(?:com|in|org|net)\b/iu;
+
 export function interpretAnswer(text: string, a: NumberedAnswer, q: SentQuestion): Point | null {
   const raw = text.slice(a.start, a.end);
   const lead = raw.length - raw.trimStart().length;
@@ -122,6 +126,13 @@ export function interpretAnswer(text: string, a: NumberedAnswer, q: SentQuestion
     return {
       ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`,
       reason: 'The answer has a negative word, so check exactly what the client means.', question: q.text,
+    };
+  }
+  // the design question asks for example sites or a look: "Me only" does not answer it
+  if (q.decision === 7 && !DESIGN_ANSWER_RE.test(quote)) {
+    return {
+      ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`,
+      reason: 'This answer does not name a site, colour or style, so it may be about a different question.', question: q.text,
     };
   }
   const num = /^(\d{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|single)$/i.exec(quote)?.[1].toLowerCase();
