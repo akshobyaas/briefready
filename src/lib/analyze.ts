@@ -328,8 +328,10 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
     return !flags.some((f) => f.decision === p.decision && (q.includes(f.q) || f.q.includes(q)));
   });
   // an AI Confirmed point with a vague word ("Around 30 products to start", "SEO friendly") is Unclear
-  const aiReady = aiKept.map((p) => {
+  const aiReady = aiKept.map((kept) => {
+    let p = kept;
     if (p.label !== 'Confirmed') return p;
+    if (p.decision === 4 && addsToDate(p)) p = { ...p, statement: `Deadline: ${p.quote.trim().replace(/[\s.,;:!]+$/, '')}` };
     // "before Rakhi", "by the festival season": no date in it, so it is asked about
     if (p.decision === 4 && !hasDate(readable(p))) {
       return { ...p, label: 'Unclear' as const, reason: 'No actual date. Ask for the date and the event behind it.', question: getItem(4).question };
@@ -498,6 +500,17 @@ const DATE_WORD_RE = new RegExp(
   `\\d|(?<![\\p{L}])(?:${MONTHS}|${WEEKDAYS}|today|tonight|tomorrow|christmas|new\\s+year|(?:${NUMS})\\s+(?:days?|weeks?|months?)|(?:this|end\\s+of(?:\\s+the)?|next)\\s+(?:week|weekend|month|year)|no\\s+(?:rush|hurry|deadline)|flexible|any\\s?time)(?![\\p{L}])`,
   'iu',
 );
+/** True when the AI's line names a month or year the client did not write ("by the 10th" -> "the 10th of the current month"). */
+function addsToDate(p: Point): boolean {
+  if (hasNativeScript(p.quote)) return false;
+  const short = (w: string) => w.toLowerCase().replace(/\s+/g, ' ').replace(/^(?:the )?(?:current|this) /, 'this ').slice(0, /^\d|\s/.test(w) ? undefined : 3);
+  const parts = (t: string) => [...t.matchAll(new RegExp(`(?<![\\p{L}])(?:${MONTHS})(?![\\p{L}])|(?<!\\d)20\\d\\d(?!\\d)|(?<![\\p{L}])(?:current|this|next|same)\\s+(?:month|year|week)(?![\\p{L}])`, 'giu'))].map((m) => short(m[0]));
+  const said = parts(p.quote);
+  // "10/01" or "15-12-2026" holds the month as a number
+  if (/\d\s*[/.-]\s*\d/.test(p.quote)) return false;
+  return parts(p.statement).some((w) => !said.includes(w));
+}
+
 /** True when a deadline names a date, a duration, or says there is none. */
 const hasDate = (text: string) => DATE_WORD_RE.test(text);
 

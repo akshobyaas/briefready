@@ -267,7 +267,7 @@ function askPagesLeft(points: Point[]): Point[] {
     reason: `${out.join(' and ')} was in the page list, but the client took it out. Check the new list and count.`,
     question: `So ${count}: ${left.join(', ')}?`,
   };
-  return points.flatMap((p) => (p === list ? [ask] : p.label === 'Confirmed' && p.decision === 2 ? [] : [p]));
+  return points.flatMap((p) => (p === list ? [ask] : p.decision === 2 && (p.label === 'Confirmed' || (p.label === 'Unclear' && p.source === 'ai')) ? [] : [p]));
 }
 
 const tag = (m: Message): Point[] => m.points.map((p) => ({ ...p, id: `m${m.index}-${p.id}`, msg: m.index }));

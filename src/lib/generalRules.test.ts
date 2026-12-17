@@ -116,6 +116,23 @@ describe('what the live AI got slightly wrong', () => {
     const { analysis } = analyzeWithAi(`Need a website for my shop. ${quote}.`, ai([{ decision: 4, quote }]));
     expect(analysis.decisions[3].status).toBe('unclear');
   });
+  it('a month the client did not write is not added to the deadline', () => {
+    const quote = 'Site must go live on or before the 10th.';
+    const deadline = (statement: string, q = quote) => analyzeWithAi(`For my clinic. ${q}`, ai([{ decision: 4, quote: q, statement }])).analysis.points.find((p) => p.decision === 4)!.statement;
+    expect(deadline('Live by the 10th of the current month')).toBe('Deadline: Site must go live on or before the 10th');
+    expect(deadline('Live by 10 January 2027')).not.toMatch(/January|2027/);
+    expect(deadline('Live by 10 January', 'Must go live by 10 jan.')).toBe('Live by 10 January');
+  });
+  it('the AI calling the page count unclear does not hide the question about the pages left', () => {
+    const text = '5 pages. home, courses, fees, gallery, contact. hmm forget the gallery actually.';
+    const r = analyzeReply(text, [], ai([
+      { label: 'Unclear', decision: 2, quote: text, statement: 'Page count unclear', question: 'How many?' },
+      { label: 'Excluded', decision: 3, quote: 'forget the gallery' },
+    ]));
+    const t = 'Website for my driving school.';
+    const view = combine([toMessage(0, t, analyzeRulesOnly(t)), toMessage(1, text, r.analysis, { sent: [], numbered: false })]);
+    expect(view.analysis.questions[0].text).toBe('So 4 pages: home, courses, fees, contact?');
+  });
   it('a date in another script stays Confirmed', () => {
     const { analysis } = analyzeWithAi('वेबसाइट 10 मार्च तक तैयार चाहिए।', ai([{ decision: 4, quote: '10 मार्च तक तैयार चाहिए।', statement: 'Ready by 10 March' }]));
     expect(analysis.decisions[3].status).toBe('settled');
