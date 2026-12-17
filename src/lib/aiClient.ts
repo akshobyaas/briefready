@@ -8,13 +8,14 @@ export const AI_WAIT_MS = 12_000;
 
 export type AiFetchResult = { ok: true; points: Point[] } | { ok: false; error: string };
 
-export async function fetchAiPoints(clientText: string, signal?: AbortSignal): Promise<AiFetchResult> {
+/** `context`: for a client reply, the questions it answers (sent as context, never quoted). */
+export async function fetchAiPoints(clientText: string, signal?: AbortSignal, context?: string[]): Promise<AiFetchResult> {
   let res: Response;
   try {
     res = await fetch('/api/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: clientText }),
+      body: JSON.stringify(context?.length ? { text: clientText, context } : { text: clientText }),
       signal: signal ?? AbortSignal.timeout(AI_WAIT_MS),
     });
   } catch (e) {

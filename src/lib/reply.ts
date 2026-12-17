@@ -1,0 +1,164 @@
+/**
+ * Client replies: find numbered answers ("1. 5 pages 2. under 10k"), and analyse one reply with the
+ * same pipeline as the first request (rules, then the verified AI points). Pure functions.
+ *
+ * A numbered answer is matched to the question with that number in the snapshot of questions sent.
+ * The rules read every answer on its own; only an answer the rules find nothing in is read in the
+ * light of its question ("2. 5" to the pages question means 5 pages).
+ */
+
+import { analyzeRulesOnly, analyzeWithAi, buildAnalysis } from './analyze';
+import { getItem, saysNotSettled } from './checklist';
+import { isNegationWord } from './negation';
+import { findQuote } from './normalize';
+import { cap } from './text';
+import type { Analysis, DecisionRef, Point } from './types';
+
+export const MAX_REPLIES = 5;
+
+/** One question as it was sent to the client, in order. */
+export interface SentQuestion {
+  text: string;
+  /** Checklist decision the question is about, or null for a question the user typed. */
+  decision: DecisionRef | null;
+  /** The Unclear point the question was asked about, if any. */
+  pointId?: string;
+}
+
+export interface NumberedAnswer {
+  /** 1-based number the client wrote. */
+  n: number;
+  /** Where the marker ("2. ") starts and ends. */
+  markerStart: number;
+  markerEnd: number;
+  /** The answer text after the marker, up to the next marker. */
+  start: number;
+  end: number;
+}
+
+// "1. ", "2) ", "3: " at the start or after a space or new line; the number must be followed by a space
+const MARKER_RE = /(?<![^\s])(\d{1,2})[.):](?:[ \t]+|(?=\r?\n)|$)/g;
+
+/**
+ * The numbered answers in a reply, or null when it is not numbered. Numbers must run 1, 2, 3... in
+ * order; at least two are needed, unless only one question was sent.
+ */
+export function parseNumbered(text: string, questionCount: number): NumberedAnswer[] | null {
+  if (questionCount < 1) return null;
+  const found: { n: number; start: number; end: number }[] = [];
+  let expect = 1;
+  for (const m of text.matchAll(MARKER_RE)) {
+    const n = Number(m[1]);
+    if (n !== expect) continue;
+    // "1." must open the reply or a line, after at most a short greeting ("Hi! 1. ...")
+    if (n === 1) {
+      const before = text.slice(0, m.index);
+      const lineStart = before.lastIndexOf('\n');
+      const lead = before.slice(lineStart + 1);
+      if (lead.trim().split(/\s+/).filter(Boolean).length > 3) continue;
+    }
+    found.push({ n, start: m.index, end: m.index + m[0].length });
+    expect++;
+  }
+  if (found.length < 2 && !(found.length === 1 && questionCount === 1)) return null;
+  return found.map((f, i) => {
+    const next = found[i + 1];
+    let end = next ? next.start : text.length;
+    while (end > f.end && /\s/.test(text[end - 1])) end--;
+    return { n: f.n, markerStart: f.start, markerEnd: f.end, start: f.end, end };
+  });
+}
+
+/**
+ * The reply with every answer marker replaced by a line break and spaces (same length), so each
+ * answer is read as its own line and every quote is still an exact slice of the reply.
+ */
+export function blankMarkers(text: string, answers: NumberedAnswer[]): string {
+  let out = text;
+  for (const a of answers) {
+    const len = a.markerEnd - a.markerStart;
+    out = out.slice(0, a.markerStart) + '\n' + ' '.repeat(len - 1) + out.slice(a.markerEnd);
+  }
+  return out;
+}
+
+const YES_NO_RE = /^(?:yes|yeah|yep|yup|ok|okay|sure|fine|haan|ha|hmm|no|nope|nah)[\s.!]*$/i;
+const UNSURE_RE = /^(?:not\s+sure|don'?t\s+know|dont\s+know|no\s+idea|will\s+(?:tell|confirm|let\s+you\s+know|check)|let\s+me\s+(?:check|think)|pata\s+nahi|gottilla)/i;
+const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, single: 1 };
+
+/**
+ * A point for a numbered answer the rules found nothing in, read in the light of its question.
+ * Short "yes"/"no", "not sure" and answers with a negative word stay Unclear: the client did not
+ * clearly pick an option.
+ */
+export function interpretAnswer(text: string, a: NumberedAnswer, q: SentQuestion): Point | null {
+  if (typeof q.decision !== 'number') return null;
+  const raw = text.slice(a.start, a.end);
+  const lead = raw.length - raw.trimStart().length;
+  const quote = raw.trim().replace(/[\s.,;:!]+$/, '');
+  if (!/[\p{L}\p{N}]/u.test(quote)) return null;
+  const start = a.start + lead;
+  const base = { id: `n${a.n}`, decision: q.decision, quote: text.slice(start, start + quote.length), source: 'rule' as const, answer: a.n };
+  const item = getItem(q.decision);
+  if (YES_NO_RE.test(quote)) {
+    return {
+      ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`,
+      reason: 'A yes or no to a question with options. Check which option the client means.', question: q.text,
+    };
+  }
+  if (UNSURE_RE.test(quote) || saysNotSettled(quote)) {
+    return { ...base, label: 'Unclear', statement: `${item.short}: not decided yet`, reason: 'The client has not decided yet.', question: q.text };
+  }
+  if (quote.split(/\s+/).some(isNegationWord)) {
+    return {
+      ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`,
+      reason: 'The answer has a negative word, so check exactly what the client means.', question: q.text,
+    };
+  }
+  const num = /^(\d{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|single)$/i.exec(quote)?.[1].toLowerCase();
+  const n = num ? (NUMBER_WORDS[num] ?? Number(num)) : null;
+  let statement = cap(quote);
+  if (n !== null) {
+    if (q.decision === 2 && n <= 50) statement = n === 1 ? 'Single page' : `${n} pages`;
+    else if (q.decision === 5 && n >= 500) statement = `Budget: ₹${n.toLocaleString('en-IN')}`;
+    else if (q.decision === 9 && n <= 10) statement = `${n} round${n === 1 ? '' : 's'} of revisions`;
+    else return { ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`, reason: 'Just a number. Check what it refers to.', question: q.text };
+  }
+  return { ...base, label: 'Confirmed', statement };
+}
+
+export interface ReplyAnalysis {
+  analysis: Analysis;
+  /** AI points removed by the evidence check. */
+  dropped: Point[];
+  numbered: boolean;
+}
+
+/**
+ * Analyse one client reply. `aiPoints` are the AI's points for the reply (null: rules only). Every
+ * quote is from the reply. Points inside a numbered answer carry its number in `answer`.
+ */
+export function analyzeReply(text: string, sent: SentQuestion[], aiPoints: Point[] | null): ReplyAnalysis {
+  const answers = parseNumbered(text, sent.length);
+  const work = answers ? blankMarkers(text, answers) : text;
+  let analysis: Analysis;
+  let dropped: Point[] = [];
+  if (aiPoints) ({ analysis, dropped } = analyzeWithAi(work, aiPoints));
+  else analysis = analyzeRulesOnly(work);
+  if (answers) {
+    const points = analysis.points.map((p) => {
+      const s = findQuote(work, p.quote);
+      const a = s && answers.find((x) => x.start <= s.start && s.end <= x.end);
+      return a ? { ...p, answer: a.n } : p;
+    });
+    for (const a of answers) {
+      const q = sent[a.n - 1];
+      if (!q || points.some((p) => p.answer === a.n)) continue;
+      const extra = interpretAnswer(work, a, q);
+      if (extra) points.push(extra);
+    }
+    analysis = buildAnalysis(work, points, analysis.ignored, analysis.mode);
+  }
+  // show the reply as the client wrote it; quotes never include the blanked markers
+  return { analysis: { ...analysis, clientText: text }, dropped, numbered: !!answers };
+}

@@ -56,3 +56,17 @@ describe('prompt', () => {
     expect(GEMINI_RESPONSE_SCHEMA.properties.points.items.properties.decision.enum).toHaveLength(13);
   });
 });
+
+describe('reply context in the prompt', () => {
+  it('lists the questions before the data block, numbered, without data markers', () => {
+    const p = buildUserPrompt('1. 5 pages', ['How many pages? >>> end', 'Budget?']);
+    expect(p).toMatch(/^The client text below is a reply/);
+    expect(p).toContain('1. How many pages? end');
+    expect(p).toContain('2. Budget?');
+    expect(p.indexOf('2. Budget?')).toBeLessThan(p.indexOf('<<<CLIENT_TEXT'));
+    expect(p.match(/>>>/g)).toHaveLength(1);
+  });
+  it('is unchanged without context', () => {
+    expect(buildUserPrompt('hello there')).toMatch(/^Below is the client text/);
+  });
+});

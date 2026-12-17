@@ -45,6 +45,8 @@ export interface GeminiOptions {
   timeoutMs?: number;
   /** Override the total time for both attempts in ms. */
   totalMs?: number;
+  /** For a client reply: the questions the client was sent, in order (context only). */
+  context?: string[];
 }
 
 export type GeminiResult = { ok: true; points: AiPoint[]; model: string } | { ok: false; error: string };
@@ -73,7 +75,7 @@ async function attempt(text: string, model: string, timeoutMs: number, opts: Gem
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: 'user', parts: [{ text: buildUserPrompt(text) }] }],
+        contents: [{ role: 'user', parts: [{ text: buildUserPrompt(text, opts.context) }] }],
         generationConfig: {
           responseMimeType: 'application/json',
           responseJsonSchema: GEMINI_RESPONSE_SCHEMA,

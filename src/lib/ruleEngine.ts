@@ -129,6 +129,8 @@ const DATE_SRC = [
 const DATE_RE = wb(DATE_SRC);
 const DEADLINE_PREFIX_RE = /(?:(?:go[\s-]live|be\s+live|live|launch(?:ed)?|ready|done|delivered|completed|finished|deadline(?:\s+is)?|due|needed|need\s+it|want\s+it|wanted)\s+)?(?:(?:by|before|on|until|till)\s+)?$/i;
 const EVENT_RE = wb('event|wedding|opening|inauguration|sale|festival|fest|exhibition|party|function|conference|workshop|seminar|concert|annual\\s+day|sports\\s+day|day\\s+celebrations?|celebration|reunion|ceremony|competition|tournament|marathon');
+/** "for our shop opening" after a date: up to 3 words, ending in an event word (checked with EVENT_RE). */
+const DEADLINE_FOR_EVENT_RE = /^\s+for\s+(?:(?:our|my|the|his|her|their|a|an)\s+)?(?:[\p{L}'’-]+\s+){0,2}[\p{L}'’-]+/iu;
 const SHORT_DEADLINE_RE = new RegExp(
   `\\b(?:today|tonight|tomorrow|this\\s+(?:week|weekend|${WEEKDAYS})|next\\s+(?:${WEEKDAYS})|(?:by|on|before)\\s+(?:${WEEKDAYS})|in\\s+(?:\\d|a|one|two|three|few|a\\s+few)\\s+days?|in\\s+(?:a|one|1)\\s+week)\\b`,
   'i',
@@ -143,7 +145,7 @@ const AMOUNT_RE = new RegExp(
 );
 const BUDGET_WORD_RE = /(?<![\p{L}])(?:budget|cost|price|pay|spend|quote)(?![\p{L}])/iu;
 
-const CONTENT_RE = /\b(?:we|i|they|he|she|client|the client|(?:my|our|his|her|their)\s+[a-z]+|[A-Z][a-z]+)\s+(?:will|shall|can|would|'ll|’ll)\s+(?:send|provide|give|share|write|supply|handle|take|shoot|click|prepare|arrange|do)\s+(?:[\w'’-]+\s+){0,4}?(?:text|texts|content|photos?|images?|pictures?|logo|details|copy|information|info|material|materials|everything|videos?|menu|prices|product\s+list)\b|\b(?:text|content|photos?|images?|logo)\b.{0,30}\b(?:provided|sent|given|supplied)\s+by\b/i;
+const CONTENT_RE = /\b(?:(?:we|i|they|he|she|client|the client|(?:my|our|his|her|their)\s+[a-z]+|[A-Z][a-z]+)\s+(?:will|shall|can|would|'ll|’ll)|(?:we|i|they|he|she)['’]ll)\s+(?:send|provide|give|share|write|supply|handle|take|shoot|click|prepare|arrange|do)\s+(?:[\w'’-]+\s+){0,4}?(?:text|texts|content|photos?|images?|pictures?|logo|details|copy|information|info|material|materials|everything|videos?|menu|prices|product\s+list)\b|\b(?:text|content|photos?|images?|logo)\b.{0,30}\b(?:provided|sent|given|supplied)\s+by\b|\b(?:text|content|photos?|images?|pictures?|logo|details)\s+(?:main|mai|mein|hum|ham)\s+(?:bhej|de|send|provide)\w*/i;
 // someone keeps the site up to date after launch: needs something that is maintained, not "handle product photos"
 const MAINTAIN_RE =
   /\b[\p{L}]+\s+(?:will|would|can|'ll|’ll)\s+(?:update|manage|maintain|handle|edit)\s+(?:the\s+|our\s+|my\s+|all\s+)?(?:site|website|app|products?|stock|inventory|prices|menu|listings?|catalogue|catalog|content|blog|orders)(?!\s+(?:photos?|pictures?|images?|shoots?|descriptions?))\b/iu;
@@ -221,6 +223,8 @@ export function budgetQuestion(quote: string): string {
 const BUDGET_SOFT_RE = wb(
   'flexible|negotiable|not\\s+fixed|can\\s+(?:stretch|increase|go\\s+(?:up|higher))|or\\s+(?:more|above|so)|and\\s+above|to\\s+start(?:\\s+with)?|give\\s+or\\s+take|minimum|at\\s+least|starting\\s+(?:from|at)',
 );
+/** A limit word right before an amount: "under 10k", "up to ₹15,000", "not more than 20k". */
+const BUDGET_LIMIT_RE = /(?<![\p{L}])(?:under|below|up\s*to|upto|within|less\s+than|not\s+more\s+than|max(?:imum)?|tak)\s*$/iu;
 /** "about", "around"... make a budget soft only at the end of its phrase ("30k, approx."), not before another thing ("about 4 pages"). */
 const BUDGET_APPROX_END = /^(?:approx(?:imately)?\.?|roughly|around|about)(?=\s*(?:[.,;!?)]|$))/i;
 
@@ -420,7 +424,10 @@ function detectDates(text: string, clause: Piece): Raw[] {
       });
       continue;
     }
-    out.push({ kind: 'deadline', decision: 4, start: qStart, end, clause, statement: '' });
+    // "Launch on 1 Jan for our shop opening": the event behind the date is part of the quote
+    const forEvent = DEADLINE_FOR_EVENT_RE.exec(text.slice(end, clause.end));
+    const qEnd = forEvent && new RegExp(`(?:${EVENT_RE.source})$`, 'iu').test(forEvent[0]) ? end + forEvent[0].length : end;
+    out.push({ kind: 'deadline', decision: 4, start: qStart, end: qEnd, clause, statement: '' });
   }
   return out;
 }
@@ -429,7 +436,10 @@ function detectBudget(text: string, clause: Piece, sentence: Piece): Raw[] {
   return matchesIn(text, clause, AMOUNT_RE).map(({ start, end }) => {
     const before = text.slice(clause.start, start);
     const bw = BUDGET_WORD_RE.exec(before);
-    const qStart = bw && wordCount(before.slice(bw.index)) <= 5 ? clause.start + bw.index : start;
+    // "under 10k", "up to ₹15,000", "max 20k": the limit word is part of the figure
+    const limit = BUDGET_LIMIT_RE.exec(before);
+    const amountStart = limit ? clause.start + limit.index : start;
+    const qStart = bw && wordCount(before.slice(bw.index)) <= 5 ? Math.min(clause.start + bw.index, amountStart) : amountStart;
     const raw: Raw = { kind: 'budget', decision: 5, start: qStart, end, clause, statement: '' };
     // "Budget 40-50k, flexible", "15k or more", "minimum 20k", "20k+": a soft word near the amount
     // (same sentence, before the next amount) keeps it open

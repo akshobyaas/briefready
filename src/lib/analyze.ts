@@ -96,7 +96,7 @@ export function buildQuestions(points: Point[], decisions: DecisionState[], limi
   for (const p of [...points].sort((a, b) => Number(!!b.sticky) - Number(!!a.sticky))) {
     if (p.label !== 'Unclear' || !p.question) continue;
     const blocker = typeof p.decision === 'number' && p.decision <= 5;
-    add({ id: `q-${p.id}`, text: p.question, decision: p.decision, blocker, kind: 'unclear' });
+    add({ id: `q-${p.id}`, text: p.question, decision: p.decision, blocker, kind: 'unclear', pointId: p.id });
   }
   for (const d of decisions) {
     if (d.status === 'mentioned')

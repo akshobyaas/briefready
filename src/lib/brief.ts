@@ -5,6 +5,7 @@
  */
 
 import { CHECKLIST } from './checklist';
+import type { SentQuestion } from './reply';
 import type { Analysis, DecisionRef, Point } from './types';
 
 export const TBC = 'To be confirmed';
@@ -18,6 +19,8 @@ export interface BriefField {
   value: string;
   /** Ids of the Confirmed points the value came from (for quote highlighting). */
   pointIds: string[];
+  /** The user edited this field and a client reply points to a different value: shown, never applied by itself. */
+  suggestion?: string;
 }
 
 export interface BriefItem {
@@ -26,10 +29,15 @@ export interface BriefItem {
   /** Deliverables only: whether it is included when copying. */
   included: boolean;
   pointIds: string[];
+  /** Questions only: the checklist decision asked about, and the Unclear point it came from. */
+  decision?: DecisionRef;
+  pointId?: string;
 }
 
 export interface Brief {
   title: string;
+  /** The user edited the title and a client reply points to a different one. */
+  titleSuggestion?: string;
   fields: BriefField[];
   deliverables: BriefItem[];
   notIncluded: BriefItem[];
@@ -113,7 +121,9 @@ export function buildBrief(analysis: Analysis): Brief {
     .filter((p) => p.label === 'Excluded')
     .map((p, n) => ({ id: `x${n + 1}`, text: fieldText(p), included: true, pointIds: [p.id] }));
 
-  const questions = analysis.questions.slice(0, 5).map((q, n) => ({ id: `q${n + 1}`, text: q.text, included: true, pointIds: [] }));
+  const questions = analysis.questions
+    .slice(0, 5)
+    .map((q, n) => ({ id: `q${n + 1}`, text: q.text, included: true, pointIds: [], decision: q.decision, pointId: q.pointId }));
 
   return {
     title: fields[0].value || 'Project brief',
@@ -160,4 +170,87 @@ export function formatBrief(brief: Brief, format: CopyFormat): string {
     lines.push('', CLOSING_LINE);
   }
   return lines.join('\n');
+}
+
+export const FOLLOW_UP_OPENING = 'Thanks! Just a few things still open:';
+
+/** The follow-up after a client reply: only the questions still open, numbered again. */
+export function formatFollowUp(brief: Brief, format: CopyFormat): string {
+  const questions = brief.questions.filter((q) => q.text.trim());
+  const opening = format === 'whatsapp' ? `*${FOLLOW_UP_OPENING}*` : FOLLOW_UP_OPENING;
+  return [opening, '', ...questions.map((q, i) => `${i + 1}. ${q.text.replace(/\s*\n\s*/g, ' ').trim()}`), '', CLOSING_LINE].join('\n');
+}
+
+/** The questions exactly as they go out in a copied message, in order (kept to read numbered replies). */
+export function snapshotQuestions(brief: Brief): SentQuestion[] {
+  return brief.questions
+    .filter((q) => q.text.trim())
+    .map((q) => ({ text: q.text.trim(), decision: q.decision ?? null, ...(q.pointId ? { pointId: q.pointId } : {}) }));
+}
+
+/** Which parts of the brief the user changed by hand. A client reply never overwrites them. */
+export interface BriefEdits {
+  title?: boolean;
+  /** Field keys the user edited. */
+  fields: string[];
+  deliverables?: boolean;
+  notIncluded?: boolean;
+}
+
+export const NO_EDITS: BriefEdits = { fields: [] };
+
+/** Record what changed between two versions of the brief (one edit by the user). */
+export function trackEdits(edits: BriefEdits, before: Brief, after: Brief): BriefEdits {
+  const out: BriefEdits = { ...edits, fields: [...edits.fields] };
+  if (before.title !== after.title) out.title = true;
+  for (const f of after.fields) {
+    const old = before.fields.find((x) => x.key === f.key);
+    if (old && old.value !== f.value && !out.fields.includes(f.key)) out.fields.push(f.key);
+  }
+  const same = (a: BriefItem[], b: BriefItem[]) => JSON.stringify(a.map((i) => [i.text, i.included])) === JSON.stringify(b.map((i) => [i.text, i.included]));
+  if (!same(before.deliverables, after.deliverables)) out.deliverables = true;
+  if (!same(before.notIncluded, after.notIncluded)) out.notIncluded = true;
+  return out;
+}
+
+/**
+ * The brief after a client reply. Parts the user never edited take the new values. Edited parts are
+ * kept as the user wrote them: an edited field or title only gets a suggestion when the reply
+ * changes what the brief would say; edited lists keep the user's items and gain new ones. Questions
+ * are always the new open questions (they become the follow-up).
+ */
+export function mergeBrief(current: Brief, prevAuto: Brief, nextAuto: Brief, edits: BriefEdits): Brief {
+  const differs = (a: string, b: string) => a.trim().toLowerCase() !== b.trim().toLowerCase();
+  const suggest = (mine: string, before: string, next: string, old?: string) => {
+    if (!next.trim() || !differs(next, mine)) return undefined;
+    // the reply changed what the brief would say, or an earlier suggestion is still waiting
+    return differs(next, before) ? next : old;
+  };
+  const title = edits.title ? current.title : nextAuto.title;
+  const titleSuggestion = edits.title ? suggest(current.title, prevAuto.title, nextAuto.title, current.titleSuggestion) : undefined;
+  const fields: BriefField[] = nextAuto.fields.map((f) => {
+    if (!edits.fields.includes(f.key)) return f;
+    const mine = current.fields.find((x) => x.key === f.key);
+    const before = prevAuto.fields.find((x) => x.key === f.key)?.value ?? '';
+    const value = mine?.value ?? '';
+    return { ...f, value, suggestion: suggest(value, before, f.value, mine?.suggestion) };
+  });
+  // an edited field the new brief no longer has ("Other details") stays as the user wrote it
+  for (const f of current.fields) {
+    if (edits.fields.includes(f.key) && !fields.some((x) => x.key === f.key)) fields.push({ ...f, suggestion: undefined });
+  }
+  const mergeList = (mine: BriefItem[], before: BriefItem[], next: BriefItem[], edited: boolean | undefined, prefix: string) => {
+    if (!edited) return next;
+    const known = new Set([...mine, ...before].map((i) => i.text.trim().toLowerCase()));
+    const fresh = next.filter((i) => !known.has(i.text.trim().toLowerCase()));
+    return [...mine, ...fresh.map((i, n) => ({ ...i, id: `${prefix}-r${Date.now().toString(36)}-${n}` }))];
+  };
+  return {
+    title,
+    ...(titleSuggestion ? { titleSuggestion } : {}),
+    fields,
+    deliverables: mergeList(current.deliverables, prevAuto.deliverables, nextAuto.deliverables, edits.deliverables, 'd'),
+    notIncluded: mergeList(current.notIncluded, prevAuto.notIncluded, nextAuto.notIncluded, edits.notIncluded, 'x'),
+    questions: nextAuto.questions,
+  };
 }

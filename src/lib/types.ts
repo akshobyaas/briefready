@@ -20,6 +20,10 @@ export interface Point {
   sticky?: boolean;
   /** Rule warning that sits alongside a Confirmed point (tight deadline) instead of replacing it. */
   warning?: boolean;
+  /** Which message the quote comes from: 0 (or absent) for the original request, 1-5 for client replies. */
+  msg?: number;
+  /** Client replies only: the number of the sent question this point answers (numbered replies). */
+  answer?: number;
 }
 
 export type Affects = 'Price' | 'Timeline' | 'Scope';
@@ -34,7 +38,8 @@ export interface ChecklistItem {
   question: string;
 }
 
-export type DecisionStatus = 'settled' | 'unclear' | 'mentioned' | 'missing';
+/** changed: a client reply contradicts an earlier confirmed value, and the user has not picked one yet. */
+export type DecisionStatus = 'settled' | 'unclear' | 'mentioned' | 'missing' | 'changed';
 
 export interface DecisionState {
   item: ChecklistItem;
@@ -49,6 +54,8 @@ export interface Question {
   blocker: boolean;
   /** unclear: the client said something vague; mentioned: brought up but not settled; missing: never mentioned. */
   kind: 'unclear' | 'mentioned' | 'missing';
+  /** Unclear questions: the point the question is about (so a numbered answer can settle it). */
+  pointId?: string;
 }
 
 export interface Analysis {
@@ -62,4 +69,13 @@ export interface Analysis {
   /** Sentences that looked like instructions to the tool and were ignored. */
   ignored: string[];
   mode: 'rules' | 'ai';
+}
+
+/** A message shown above the review (how it was made, AI fallback, ignored instructions). */
+export interface Notice {
+  text: string;
+  /** Shown in warning colours (e.g. the AI failed and the rules took over). */
+  warn?: boolean;
+  /** Offer a "Try AI review again" button (the AI review was unavailable). */
+  retry?: boolean;
 }
