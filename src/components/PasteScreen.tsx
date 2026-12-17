@@ -84,7 +84,7 @@ export default function PasteScreen(props: Props) {
             <strong>Private mode (no AI)</strong>
             <span className="hint block">
               {privateMode
-                ? 'Built-in rules only. Nothing leaves your browser.'
+                ? 'Built-in rules only. Nothing leaves your browser, and your project is saved only on this device.'
                 : "Off: the client's words are sent to Google Gemini for review (phone numbers and emails are hidden first)."}
             </span>
           </span>
@@ -111,6 +111,8 @@ export default function PasteScreen(props: Props) {
             Checking with AI… (up to {AI_WAIT_MS / 1000} s)
           </p>
         )}
+
+        <p className="hint save-note">Your work is saved in this browser only (never on a server), so you can come back when the client replies.</p>
 
         {showExamples && (
           <div className="examples" role="list" aria-label="Example requests">

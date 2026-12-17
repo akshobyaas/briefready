@@ -1401,3 +1401,231 @@ button.point-active:hover {
     opacity: 0.6;
   }
 }
+
+/* Round 3: projects, replies, conflicts ------------------------------------ */
+
+.app-header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.confirm-new {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.btn-danger {
+  background: var(--missing);
+  color: #fff;
+  border-color: var(--missing);
+}
+
+.btn-danger:hover {
+  background: #93201a;
+}
+
+.save-note {
+  margin-top: 12px;
+}
+
+.timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  font-size: var(--fs-sm);
+}
+
+.timeline li + li::before {
+  content: '→';
+  color: var(--graphite);
+  margin: 0 4px 0 0;
+}
+
+.timeline-step {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.timeline-now {
+  background: var(--pen-soft);
+  border-color: var(--pen);
+  color: var(--pen-dark);
+  font-weight: 600;
+}
+
+.changes {
+  margin: 12px 0;
+  border-left: 4px solid var(--pen);
+}
+
+.change-list,
+.resolved-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+
+.resolved-list q {
+  font-family: var(--serif);
+}
+
+.change-warn {
+  color: var(--unclear);
+  font-weight: 600;
+}
+
+.reply-cta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 12px 0 16px;
+}
+
+.reply-cta .hint {
+  flex: 1 1 220px;
+}
+
+.reply-panel {
+  margin: 12px 0 16px;
+  border-left: 4px solid var(--pen);
+}
+
+.reply-input {
+  min-height: 120px;
+}
+
+.group-changed .group-title {
+  color: var(--unclear);
+}
+
+.conflicts {
+  background: transparent;
+  border: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.conflict {
+  background: var(--unclear-bg);
+  border: 1px solid var(--unclear-hl);
+  border-radius: var(--r-card);
+  padding: 12px;
+}
+
+.conflict-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.conflict-options {
+  display: grid;
+  gap: 8px;
+}
+
+.conflict-option {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.conflict-quote {
+  border-radius: var(--r-ctl);
+}
+
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tag-reply {
+  background: var(--pen-soft);
+  color: var(--pen-dark);
+}
+
+.source-quote {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-right: 8px;
+}
+
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--r-ctl);
+  background: var(--pen-soft);
+  font-size: var(--fs-sm);
+}
+
+.suggestion q {
+  font-weight: 600;
+}
+
+.suggestion-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.copy-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.meter-changed {
+  background: var(--unclear-mark);
+  background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255, 255, 255, 0.5) 4px 8px);
+}
+
+.check-changed .dot {
+  background: var(--unclear-mark);
+  border-color: var(--unclear);
+}
+
+.check-changed .check-status {
+  color: var(--unclear);
+  font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .conflict-options {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* with replies, the message cards scroll normally (a pinned request would cover them) */
+.review-side:has(.original + .original) .original,
+.has-result .review-side:has(.original + .original) .original {
+  position: static;
+  box-shadow: none;
+}

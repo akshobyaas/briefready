@@ -216,8 +216,8 @@ export function trackEdits(edits: BriefEdits, before: Brief, after: Brief): Brie
 /**
  * The brief after a client reply. Parts the user never edited take the new values. Edited parts are
  * kept as the user wrote them: an edited field or title only gets a suggestion when the reply
- * changes what the brief would say; edited lists keep the user's items and gain new ones. Questions
- * are always the new open questions (they become the follow-up).
+ * changes what the brief would say; edited lists keep the user's items and gain new ones. When the
+ * open questions change they are replaced (they become the follow-up).
  */
 export function mergeBrief(current: Brief, prevAuto: Brief, nextAuto: Brief, edits: BriefEdits): Brief {
   const differs = (a: string, b: string) => a.trim().toLowerCase() !== b.trim().toLowerCase();
@@ -251,6 +251,9 @@ export function mergeBrief(current: Brief, prevAuto: Brief, nextAuto: Brief, edi
     fields,
     deliverables: mergeList(current.deliverables, prevAuto.deliverables, nextAuto.deliverables, edits.deliverables, 'd'),
     notIncluded: mergeList(current.notIncluded, prevAuto.notIncluded, nextAuto.notIncluded, edits.notIncluded, 'x'),
-    questions: nextAuto.questions,
+    // new open questions replace the old ones (they become the follow-up); otherwise the user's stay
+    questions: sameTexts(prevAuto.questions, nextAuto.questions) ? current.questions : nextAuto.questions,
   };
 }
+
+const sameTexts = (a: BriefItem[], b: BriefItem[]) => a.length === b.length && a.every((x, i) => x.text === b[i].text);

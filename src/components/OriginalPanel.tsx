@@ -9,16 +9,18 @@ interface Props {
   clientName: string | null;
   hint: string;
   className?: string;
+  title?: string;
+  id?: string;
 }
 
 /** "Original request" card: the client's text with quoted phrases highlighted. Can be folded on phones. */
-export default function OriginalPanel({ text, points, activeIds, clientName, hint, className = '' }: Props) {
+export default function OriginalPanel({ text, points, activeIds, clientName, hint, className = '', title = 'Original request', id }: Props) {
   const [open, setOpen] = useState(true);
   return (
-    <section className={`card original ${open ? '' : 'original-folded'} ${className}`} aria-label="Original request">
+    <section id={id} className={`card original ${open ? '' : 'original-folded'} ${className}`} aria-label={title}>
       <div className="card-head">
-        <h2 className="card-title">Original request</h2>
-        <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <h2 className="card-title">{title}</h2>
+        <button type="button" className="link-btn" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} ${title.toLowerCase()}`} onClick={() => setOpen((v) => !v)}>
           {open ? 'Hide' : 'Show'}
         </button>
       </div>

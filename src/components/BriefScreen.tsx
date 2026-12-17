@@ -1,16 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react';
 import { copyText } from '../copy';
-import { CLOSING_LINE, formatBrief, TBC, type Brief, type BriefItem, type CopyFormat } from '../lib/brief';
-import type { Analysis } from '../lib/types';
-import OriginalPanel from './OriginalPanel';
+import { CLOSING_LINE, formatBrief, formatFollowUp, TBC, type Brief, type BriefItem, type CopyFormat } from '../lib/brief';
+import { messageLabel } from '../lib/project';
+import type { Point } from '../lib/types';
+import MessagesPanel, { type MessageText } from './MessagesPanel';
 
 interface Props {
   brief: Brief;
   onChange: (brief: Brief) => void;
-  analysis: Analysis;
-  clientName: string | null;
+  /** Every point that can be shown (active points and both sides of open conflicts). */
+  points: Point[];
+  messages: MessageText[];
   activeIds: string[];
   onActivate: (ids: string[]) => void;
+  /** Called after a successful copy that includes the questions (keeps the snapshot for numbered replies). */
+  onCopied: () => void;
+  onAddReply: () => void;
+  busy: boolean;
 }
 
 /** Textarea that grows with its content. */
@@ -43,12 +49,14 @@ function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 let nextId = 1;
 const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
-export default function BriefScreen({ brief, onChange, analysis, clientName, activeIds, onActivate }: Props) {
+export default function BriefScreen({ brief, onChange, points, messages, activeIds, onActivate, onCopied, onAddReply, busy }: Props) {
   const [toast, setToast] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  const replies = messages.length - 1;
 
-  const quoteOf = (id: string) => analysis.points.find((p) => p.id === id)?.quote;
+  const pointOf = (id: string) => points.find((p) => p.id === id);
   const filled = brief.fields.filter((f) => f.value.trim()).length;
 
   const setField = (key: string, value: string) =>
@@ -61,12 +69,30 @@ export default function BriefScreen({ brief, onChange, analysis, clientName, act
   const addItem = (list: ListKey) =>
     onChange({ ...brief, [list]: [...brief[list], { id: newId(list), text: '', included: true, pointIds: [] }] });
 
-  const copy = async (format: CopyFormat) => {
-    const ok = await copyText(formatBrief(brief, format));
-    setToast(ok ? (format === 'whatsapp' ? 'Copied for WhatsApp' : 'Copied as text') : 'Could not copy. Select the text and copy it manually.');
+  const copy = async (what: CopyFormat | 'followup') => {
+    if (copying) return;
+    setCopying(true);
+    try {
+      const text = what === 'followup' ? formatFollowUp(brief, 'whatsapp') : formatBrief(brief, what);
+      const ok = await copyText(text);
+      if (ok && brief.questions.some((q) => q.text.trim())) onCopied();
+      setToast(
+        ok
+          ? what === 'whatsapp'
+            ? 'Copied for WhatsApp'
+            : what === 'text'
+              ? 'Copied as text'
+              : 'Follow-up copied'
+          : 'Could not copy. Select the text and copy it manually.',
+      );
+    } finally {
+      setCopying(false);
+    }
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2500);
   };
+  const setFieldFull = (key: string, patch: { value?: string; suggestion?: undefined }) =>
+    onChange({ ...brief, fields: brief.fields.map((f) => (f.key === key ? { ...f, ...patch, suggestion: undefined } : f)) });
 
   return (
     <section className="screen brief-screen" aria-labelledby="brief-title">
@@ -93,6 +119,21 @@ export default function BriefScreen({ brief, onChange, analysis, clientName, act
               onChange={(e) => onChange({ ...brief, title: e.target.value })}
               onFocus={() => onActivate(brief.fields[0]?.pointIds ?? [])}
             />
+            {brief.titleSuggestion && (
+              <div className="suggestion" role="note">
+                <span>
+                  The client's reply suggests: <q>{brief.titleSuggestion}</q>
+                </span>
+                <span className="suggestion-actions">
+                  <button type="button" className="btn btn-ghost btn-small" onClick={() => onChange({ ...brief, title: brief.titleSuggestion!, titleSuggestion: undefined })}>
+                    Use it
+                  </button>
+                  <button type="button" className="link-btn" onClick={() => onChange({ ...brief, titleSuggestion: undefined })}>
+                    Keep mine
+                  </button>
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="card">
@@ -117,14 +158,32 @@ export default function BriefScreen({ brief, onChange, analysis, clientName, act
                       onChange={(e) => setField(f.key, e.target.value)}
                       onFocus={() => onActivate(f.pointIds)}
                     />
+                    {f.suggestion && (
+                      <div className="suggestion" role="note">
+                        <span>
+                          You edited this. The client's reply suggests: <q>{f.suggestion}</q>
+                        </span>
+                        <span className="suggestion-actions">
+                          <button type="button" className="btn btn-ghost btn-small" onClick={() => setFieldFull(f.key, { value: f.suggestion })}>
+                            Use it
+                          </button>
+                          <button type="button" className="link-btn" onClick={() => setFieldFull(f.key, {})}>
+                            Keep mine
+                          </button>
+                        </span>
+                      </div>
+                    )}
                     {f.pointIds.length > 0 && (
                       <p className="field-source">
                         Client said:{' '}
                         {f.pointIds
-                          .map(quoteOf)
-                          .filter(Boolean)
-                          .map((q, i) => (
-                            <q key={i}>{q}</q>
+                          .map(pointOf)
+                          .filter((p): p is Point => !!p)
+                          .map((p) => (
+                            <span key={p.id} className="source-quote">
+                              <q>{p.quote}</q>
+                              {replies > 0 && <span className={`tag tag-source${p.msg ? ' tag-reply' : ''}`}>{messageLabel(p.msg ?? 0)}</span>}
+                            </span>
                           ))}
                       </p>
                     )}
@@ -222,23 +281,24 @@ export default function BriefScreen({ brief, onChange, analysis, clientName, act
         </div>
 
         <aside className="brief-side">
-          <OriginalPanel
-            className="brief-original"
-            text={analysis.clientText}
-            points={analysis.points}
-            activeIds={activeIds}
-            clientName={clientName}
-            hint="Tap a field to see where it came from."
-          />
+          <MessagesPanel className="brief-original" messages={messages} points={points} activeIds={activeIds} hint="Tap a field to see where it came from." />
         </aside>
       </div>
 
       <div className="action-bar brief-bar">
-        <button type="button" className="btn btn-primary" onClick={() => copy('whatsapp')}>
+        <button type="button" className="btn btn-primary" onClick={() => copy('whatsapp')} disabled={copying}>
           Copy for WhatsApp
         </button>
-        <button type="button" className="btn btn-ghost" onClick={() => copy('text')}>
+        <button type="button" className="btn btn-ghost" onClick={() => copy('text')} disabled={copying}>
           Copy as text
+        </button>
+        {replies > 0 && brief.questions.some((q) => q.text.trim()) && (
+          <button type="button" className="btn btn-ghost" onClick={() => copy('followup')} disabled={copying}>
+            Copy follow-up
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost" onClick={onAddReply} disabled={busy}>
+          + Add client reply
         </button>
         <p className="toast" role="status" aria-live="polite">
           {toast}
