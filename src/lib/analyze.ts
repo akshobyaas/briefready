@@ -188,7 +188,9 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
     // "Excluded" point that only says something is not there yet ("We don't have a logo yet"): that is
     // something to ask about, not something the client does not want
     const notYet = p.label === 'Excluded' && /(?<![\p{L}])yet(?![\p{L}])/iu.test(p.quote);
-    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote) || notYet) {
+    // "Excluded" needs the client's own negative word: "Just a catalogue" does not say "no ordering"
+    const unsaidExclusion = p.label === 'Excluded' && !p.quote.split(/\s+/).some(isNegationWord) && !/(?<![\p{L}])mat(?![\p{L}])/iu.test(p.quote);
+    if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote) || notYet || unsaidExclusion) {
       dropped.push(p);
       continue;
     }

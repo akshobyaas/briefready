@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeRulesOnly } from './analyze';
+import { analyzeRulesOnly, analyzeWithAi } from './analyze';
 import { buildBrief, formatFollowUp, mergeBrief, NO_EDITS, snapshotQuestions, trackEdits, FOLLOW_UP_OPENING, type Brief } from './brief';
 import { EXAMPLES } from './examples';
 import { NEW_REQUESTS } from './newRequests';
@@ -256,5 +256,19 @@ describe('hedged values', () => {
     expect(u).toHaveLength(1);
     expect(u[0].decision).toBe(2);
     expect(u[0].quote).toBe('Maybe 4-5 pages');
+  });
+});
+
+describe('AI Excluded points need a negative word', () => {
+  it('drops an AI "Excluded" that the client never said, keeping the Confirmed point inside it', () => {
+    const text = 'Just a catalogue, customers WhatsApp us to order';
+    const ai: Point[] = [
+      { id: 'a1', label: 'Excluded', decision: 3, statement: 'No online ordering', quote: text, source: 'ai' },
+      { id: 'a2', label: 'Excluded', decision: 3, statement: 'No login', quote: 'no login', source: 'ai' },
+    ];
+    const { analysis, dropped } = analyzeWithAi(`${text}. And no login.`, ai);
+    expect(dropped.map((p) => p.id)).toEqual(['a1']);
+    expect(analysis.points.some((p) => p.label === 'Confirmed' && /WhatsApp us to order/.test(p.quote))).toBe(true);
+    expect(analysis.points.some((p) => p.label === 'Excluded' && p.quote === 'no login')).toBe(true);
   });
 });
