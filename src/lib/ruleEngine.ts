@@ -764,6 +764,13 @@ export function runRules(clientText: string): RuleResult {
   // vague words: always added as Unclear unless already inside a point's quote
   for (const v of vagueAll) {
     if (resolved.some((r) => r.start <= v.start && v.end <= r.end && r.p.label !== 'Confirmed')) continue;
+    // "Maybe 4-5 pages": a hedge right before an unclear value belongs to that value
+    const next = v.group.key === 'scope' ? resolved.find((r) => r.p.label === 'Unclear' && r.start >= v.end && /^[ \t]+$/.test(text.slice(v.end, r.start))) : undefined;
+    if (next) {
+      next.start = v.start;
+      next.p.quote = text.slice(next.start, next.end);
+      continue;
+    }
     const decision = vagueDecision(v);
     resolved.push({
       start: v.start,

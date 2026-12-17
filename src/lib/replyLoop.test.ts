@@ -248,3 +248,13 @@ describe('follow-up message', () => {
     expect(sent[0].pointId).toMatch(/^m0-/);
   });
 });
+
+describe('hedged values', () => {
+  it('"Maybe 4-5 pages" is one Unclear point about pages', () => {
+    const a = analyzeRulesOnly('Maybe 4-5 pages.');
+    const u = a.points.filter((p) => p.label === 'Unclear');
+    expect(u).toHaveLength(1);
+    expect(u[0].decision).toBe(2);
+    expect(u[0].quote).toBe('Maybe 4-5 pages');
+  });
+});
