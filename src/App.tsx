@@ -8,7 +8,7 @@ import { AI_WAIT_MS, fetchAiPoints, type AiFetchResult } from './lib/aiClient';
 import { analyzeRulesOnly, analyzeWithAi } from './lib/analyze';
 import type { SavedState } from './lib/storage';
 import { buildBrief, formatFollowUp, mergeBrief, NO_EDITS, snapshotQuestions, trackEdits, type Brief } from './lib/brief';
-import { checkInput, looksEmpty, NOTHING_FOUND, NOTHING_FOUND_REPLY } from './lib/inputCheck';
+import { checkInput, looksEmpty, NATIVE_NEEDS_AI, NOTHING_FOUND, NOTHING_FOUND_REPLY, worthAiCall } from './lib/inputCheck';
 import { combine, toMessage, type Choice, type Message } from './lib/project';
 import { finishLines, finishShare, type FinishLine } from './lib/finishLines';
 import { LatestCall, repeatGuard } from './lib/latestCall';
@@ -173,8 +173,9 @@ export default function App() {
     const notices: Notice[] = [];
     const empty = looksEmpty(analysis);
     // nothing about a project in it: not worth an AI call
-    const useAi = !privateMode && !empty;
-    if (empty) notices.push({ text: NOTHING_FOUND, warn: true });
+    const readable = worthAiCall(analysis);
+    const useAi = !privateMode && readable;
+    if (empty && !useAi) notices.push({ text: readable ? NATIVE_NEEDS_AI : NOTHING_FOUND, warn: true });
     if (privateMode) notices.push({ text: 'Private mode: results come from the built-in rules only. Nothing left your browser, and the project is saved only on this device.' });
     if (useAi) notices.push({ text: AI_PENDING, pending: true });
     if (analysis.ignored.length) notices.push({ text: IGNORED });
@@ -214,9 +215,10 @@ export default function App() {
     const sent = p.sent ?? snapshotQuestions(p.brief, includeFinish ? finish : []);
     const ra = analyzeReply(evidence, sent, null);
     const empty = looksEmpty(ra.analysis);
-    const useAi = !privateMode && !empty;
+    const readable = worthAiCall(ra.analysis);
+    const useAi = !privateMode && readable;
     const notices: Notice[] = [];
-    if (empty) notices.push({ text: NOTHING_FOUND_REPLY, warn: true });
+    if (empty && !useAi) notices.push({ text: readable ? NATIVE_NEEDS_AI : NOTHING_FOUND_REPLY, warn: true });
     if (privateMode) notices.push({ text: 'Private mode: this reply was read with the built-in rules only. Nothing left your browser.' });
     if (useAi) notices.push({ text: AI_PENDING, pending: true });
     if (ra.numbered) notices.push({ text: `Numbered answers were matched to the ${sent.length} question${sent.length === 1 ? '' : 's'} you sent, in order.` });

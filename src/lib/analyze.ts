@@ -5,9 +5,15 @@
 
 import { CHECKLIST, coveringKeyword, getItem, isCovered, mentionedQuestion, saysNotSettled } from './checklist';
 import { verifyPoints } from './evidence';
+import { hasDropWord } from './drops';
+import { fixTypos } from './typos';
 import { findQuote, normalize } from './normalize';
-import { isNegationWord } from './negation';
-import { amountCount, budgetQuestion, ceilingPoint, featureKeys, findBudgetCeilings, parseAmounts, runRules, settlesPages, vagueDetails } from './ruleEngine';
+import { hasNativeScript, isNegationWord, readable } from './negation';
+import { sameFeature } from './sameThing';
+import {
+  amountCount, budgetQuestion, ceilingPoint, featureKeys, featureNames, featureQuestion, findBudgetCeilings, isEventDate, isStyleReference, parseAmounts, runRules, unsureName,
+  settlesPages, vagueDetails,
+} from './ruleEngine';
 import { findVagueMatches } from './vagueWords';
 import type { Analysis, DecisionState, Point, Question } from './types';
 
@@ -39,7 +45,10 @@ export function computeDecisions(points: Point[], clientText: string): DecisionS
   return CHECKLIST.map((item) => {
     const mine = points.filter((p) => p.decision === item.id);
     let status: DecisionState['status'];
+    // what the business is does not say what to build
+    const onlyBusiness = item.id === 1 && mine.length > 0 && mine.every((p) => p.business);
     if (mine.some((p) => p.label === 'Unclear')) status = 'unclear';
+    else if (onlyBusiness) status = isCovered(1, clientText) ? 'mentioned' : 'missing';
     // pages: only a count or a list of pages settles it; one mentioned page ("a gallery") does not
     else if (item.id === 2 && mine.length) status = mine.some((p) => p.label === 'Confirmed' && (settlesPages(p.quote) || settlesPages(p.statement))) ? 'settled' : 'mentioned';
     else if (mine.some((p) => p.label === 'Confirmed' || p.label === 'Excluded')) status = 'settled';
@@ -81,6 +90,27 @@ export function dedupeUnclear(points: Point[], clientText: string): Point[] {
   return points.filter((p) => !dropped.has(p));
 }
 
+const OFFERS: [key: string, name: string][] = [
+  ['contact form', 'contact form'], ['whatsapp', 'WhatsApp button'], ['booking', 'booking'], ['payments', 'online payments'], ['login', 'customer login'],
+];
+
+/** The general features question, without anything the client already asked for or ruled out. */
+export function openFeatureQuestion(points: Point[]): string {
+  const known = new Set(points.filter((p) => p.label !== 'Unclear').flatMap((p) => featureKeys(readable(p))));
+  const left = OFFERS.filter(([key]) => !known.has(key)).map(([, name]) => name);
+  if (left.length === OFFERS.length) return getItem(3).question;
+  return left.length > 1 ? `Which of these do you need: ${left.join(', ')}?` : 'Which other features do you need, if any?';
+}
+
+/** The question for one unsure AI feature point: about that feature, never the general list. */
+function unsureFeature(p: Point): Point {
+  const other = unsureName(readable(p));
+  const known = [...new Set(featureNames(readable(p)))];
+  const names = known.length || !other ? known : [other.charAt(0).toUpperCase() + other.slice(1)];
+  if (names.length) return { ...p, statement: `${names.join(' and ')} (client is unsure)`, question: featureQuestion(names) };
+  return { ...p, question: `You mentioned "${p.quote.trim().replace(/[\s.,;:!?]+$/, '')}". What exactly do you need there?` };
+}
+
 /**
  * Questions for Unclear points, for decisions mentioned but not settled, and for Missing decisions.
  * Blockers first; then Unclear, mentioned, Missing; then checklist order. One per decision; at most `limit`.
@@ -94,16 +124,20 @@ export function buildQuestions(points: Point[], decisions: DecisionState[], limi
     seen.add(key);
     qs.push(q);
   };
+  // several unsure features ("maybe a blog", "maybe chat") are one question that names them all
+  const nameOf = (p: Point) => /^(.*) \(client is unsure\)$/.exec(p.statement)?.[1] ?? '';
+  const unsure = points.filter((p) => p.label === 'Unclear' && p.decision === 3 && nameOf(p));
   // special rule checks (contradiction, tight deadline) first, so theirs is the question kept
   for (const p of [...points].sort((a, b) => Number(!!b.sticky) - Number(!!a.sticky))) {
     if (p.label !== 'Unclear' || !p.question) continue;
     const blocker = typeof p.decision === 'number' && p.decision <= 5;
-    add({ id: `q-${p.id}`, text: p.question, decision: p.decision, blocker, kind: 'unclear', pointId: p.id });
+    const text = p.decision === 3 && unsure.length > 1 && unsure.includes(p) ? featureQuestion(unsure.map(nameOf)) : p.question;
+    add({ id: `q-${p.id}`, text, decision: p.decision, blocker, kind: 'unclear', pointId: p.id });
   }
   for (const d of decisions) {
     if (d.status === 'mentioned')
-      add({ id: `q-n${d.item.id}`, text: mentionedQuestion(d.item.id, clientText), decision: d.item.id, blocker: d.item.blocker, kind: 'mentioned' });
-    if (d.status === 'missing') add({ id: `q-m${d.item.id}`, text: d.item.question, decision: d.item.id, blocker: d.item.blocker, kind: 'missing' });
+      add({ id: `q-n${d.item.id}`, text: d.item.id === 3 ? openFeatureQuestion(points) : mentionedQuestion(d.item.id, clientText), decision: d.item.id, blocker: d.item.blocker, kind: 'mentioned' });
+    if (d.status === 'missing') add({ id: `q-m${d.item.id}`, text: d.item.id === 3 ? openFeatureQuestion(points) : d.item.question, decision: d.item.id, blocker: d.item.blocker, kind: 'missing' });
   }
   const order = (q: Question) => (typeof q.decision === 'number' ? q.decision : 13);
   // blockers first; within each, Unclear (the client said something vague), then mentioned, then Missing; then checklist order
@@ -136,7 +170,7 @@ export function excludedWins(points: Point[], clientText: string): Point[] {
     const s = findQuote(clientText, p.quote);
     if (s && spans.some((e) => e.start <= s.start && s.end <= e.end)) return false;
     // same feature: only for feature points, so "online store" is not removed by "no online payments"
-    if (p.decision === 3 && featureKeys(p.quote).some((k) => excludedFeatures.has(k))) return false;
+    if (p.decision === 3 && (featureKeys(p.quote).some((k) => excludedFeatures.has(k)) || excluded.some((e) => e.drop && sameFeature(e, p)))) return false;
     return true;
   });
 }
@@ -247,13 +281,20 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
   const safe: Point[] = [];
   for (const k of kept) {
     // budgets are in ₹: never ask about currency, and ask about a stated figure the same way the rules do
-    const p = { ...k };
+    let p = { ...k };
+    // "We have a cricket turf near Electronic City" is the business; what to build is still to be asked
+    if (p.label === 'Confirmed' && p.decision === 1 && !coveringKeyword(1, fixTypos(readable(p)).text) && !isStyleReference(p.quote)) p = { ...p, business: true };
+    // "like X website" says how it should look: design, whatever the AI filed it under
+    // a feature the client does not want, filed under "other": Features
+    if (p.label === 'Excluded' && p.decision === 'other' && featureKeys(p.quote).length) p = { ...p, decision: 3 };
+    if (p.decision !== 7 && isStyleReference(p.quote) && !findVagueMatches(p.quote).some((v) => v.group.key === 'comparison')) p = { ...p, decision: 7, statement: `Design reference: ${p.quote}` };
     const aboutCurrency = /currenc|\b(?:usd|eur|dollars?|euros?)\b/i.test(p.question ?? '');
     // replace the AI's question when it asks about currency, or when the quote has one figure (a range
     // counts once); with two figures ("40-50k but my partner says 30k max") the AI's own question is kept
-    if (p.label === 'Unclear' && p.decision === 5 && (aboutCurrency || amountCount(p.quote) <= 1)) p.question = budgetQuestion(p.quote);
+    if (p.label === 'Unclear' && p.decision === 5 && (aboutCurrency || amountCount(p.quote) <= 1)) p.question = budgetQuestion(readable(p));
     // the checklist's own question when there is one (AI wording drifted: "Which year's Diwali?"); AI
     // wording only for points the checklist does not cover, and for budgets with two figures
+    else if (p.label === 'Unclear' && p.decision === 3) p = unsureFeature(p);
     else if (p.label === 'Unclear' && typeof p.decision === 'number' && p.decision !== 5) p.question = getItem(p.decision).question;
     else if (p.label === 'Unclear' && aboutCurrency) p.question = undefined;
     const q = normalize(p.quote);
@@ -262,7 +303,8 @@ export function analyzeWithAi(clientText: string, aiPoints: Point[]): AiAnalysis
     // something to ask about, not something the client does not want
     const notYet = p.label === 'Excluded' && /(?<![\p{L}])yet(?![\p{L}])/iu.test(p.quote);
     // "Excluded" needs the client's own negative word: "Just a catalogue" does not say "no ordering"
-    const unsaidExclusion = p.label === 'Excluded' && !p.quote.split(/\s+/).some(isNegationWord) && !/(?<![\p{L}])mat(?![\p{L}])/iu.test(p.quote);
+    // (in another script the AI is taken at its word)
+    const unsaidExclusion = p.label === 'Excluded' && !hasNativeScript(p.quote) && !hasDropWord(p.quote) && !p.quote.split(/\s+/).some(isNegationWord) && !/(?<![\p{L}])mat(?![\p{L}])/iu.test(p.quote);
     if (ignoredNorm.some((s) => s.includes(q) || q.includes(s)) || saysNotSettled(p.quote) || notYet || unsaidExclusion) {
       dropped.push(p);
       continue;
@@ -312,12 +354,29 @@ function settledByRules(rulePoints: Point[], clientText: string): (p: Point) => 
       const s = findQuote(clientText, r.quote);
       return s ? [{ ...s, words: words(r.quote), drop: !!r.drop }] : [];
     });
+  const business = rulePoints.filter((r) => r.business).map((r) => findQuote(clientText, r.quote));
+  const goLive = rulePoints.some((r) => r.label === 'Confirmed' && /^Deadline:/.test(r.statement)) && !rulePoints.some((r) => r.label === 'Unclear' && r.decision === 4);
+  const design = rulePoints.filter((r) => r.label === 'Confirmed' && r.decision === 7).map((r) => findQuote(clientText, r.quote));
   const dropped = new Set(rulePoints.filter((r) => r.drop).flatMap((r) => featureKeys(r.quote)));
+  const notWanted = rulePoints.filter((r) => r.label === 'Excluded' && r.decision === 3).map((r) => ({ at: findQuote(clientText, r.quote), keys: featureKeys(r.quote) }));
   return (p) => {
     const keys = featureKeys(p.quote);
+    // "payment hata do, sirf WhatsApp pe order lenge" is only about the payments: the rules' shorter quote says so
+    if (p.label === 'Excluded') {
+      const at = findQuote(clientText, p.quote);
+      const inside = notWanted.filter((r) => at && r.at && r.at.start < at.end && at.start < r.at.end);
+      if (inside.length && keys.some((k) => !inside.some((r) => r.keys.includes(k)))) return true;
+    }
     const onlyDropped = keys.every((k) => dropped.has(k));
     if (p.decision === 3 && keys.length && onlyDropped) return true;
     const s = findQuote(clientText, p.quote);
+    const touches = (o: { start: number; end: number } | null) => !!s && !!o && s.start < o.end && o.start < s.end;
+    // the business in other words; what is being built ("a website for my cafe") is another point
+    if ((p.decision === 1 || p.decision === 'other') && business.some(touches) && !coveringKeyword(1, p.quote)) return true;
+    // the go-live date is stated: the event date is not an open question
+    if (p.decision === 4 && p.label === 'Unclear' && goLive && isEventDate(p.quote)) return true;
+    // the same look twice
+    if ((p.decision === 7 || isStyleReference(p.quote)) && design.some(touches)) return true;
     return (
       !!s &&
       spans.some((r) => {
@@ -336,7 +395,8 @@ function settledByRules(rulePoints: Point[], clientText: string): (p: Point) => 
  */
 export function placeAiPoint(p: Point): Point | null {
   if (typeof p.decision !== 'number' || p.decision < 8) return p;
-  if (coveringKeyword(p.decision, p.quote)) return p;
+  // the keywords are English: a quote in another script is taken as the AI filed it
+  if (coveringKeyword(p.decision, p.quote) || hasNativeScript(p.quote)) return p;
   const targets = CHECKLIST.filter((c) => c.id >= 2 && c.id !== p.decision && coveringKeyword(c.id, p.quote));
   if (targets.length !== 1) return null;
   const moved: Point = { ...p, decision: targets[0].id };
@@ -424,7 +484,7 @@ const CONCRETE_RE = new RegExp(
     `\\b(?:0?[1-9]|[12]\\d|3[01])([.-])(?:0?[1-9]|1[0-2])\\1\\d{2,4}\\b`,
     `\\b(?:this|next|by|on|before)\\s+(?:${WEEKDAYS})\\b`,
     `\\b(?:${NUMS})\\s+(?:days?|weeks?|months?)\\b`,
-    `(?:₹|\\brs\\.?|\\binr)\\s?\\d|\\b\\d[\\d,.]*\\s?(?:k|lakhs?|rupees)\\b`,
+    `(?:₹|\\brs\\.?|\\binr)\\s?\\d|\\b\\d[\\d,.]*\\s?(?:k|lakhs?|rupees|hazaa?r|hajaa?r|thousand|saa?vira)\\b`,
     `\\b(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|single)[\\s-]*pages?\\b`,
   ].join('|'),
   'i',

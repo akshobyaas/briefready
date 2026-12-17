@@ -6,6 +6,7 @@
 import { getItem } from './checklist';
 import { dropStatement, findDrops, laterTail, type Drop, type Thing } from './drops';
 import { negationAfter, negationBefore, isNegationWord } from './negation';
+import { fixTypos } from './typos';
 import { cap, splitClauses, splitSentences, wordCount, type Piece } from './text';
 import type { DecisionRef, Label, Point } from './types';
 import { findVagueMatches, type VagueMatch } from './vagueWords';
@@ -25,6 +26,10 @@ interface Raw {
   /** Feature family, used to spot contradictions (login said both yes and no). */
   family?: string;
   clause: Piece;
+  /** Dates: the client's words make it the go-live date ("ready by", "before"). */
+  strong?: boolean;
+  /** What the client's business is, not what is being built. */
+  business?: boolean;
   fixed?: { label: Label; reason?: string; question?: string };
 }
 
@@ -46,7 +51,7 @@ const NUM_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten';
 const INJECTION_RE = /\b(?:ignore|disregard|forget)\b.{0,40}\b(?:instructions?|prompts?|rules)\b|\bmark\s+(?:everything|all|it all)\b|\byou are now\b|\bsystem prompt\b|\bact as an?\b/i;
 
 const PROJECT_RE = wb(
-  `(?:(online|e-?commerce|mobile|web|android|ios|business|personal|portfolio|wordpress|shopify|new)\\s+)?(landing page|(?:single|one)[\\s-]page(?:\\s+(?:website|site))?|event\\s+page|website|web site|web app|application(?!\\s+form)|app|site|portfolio|catalogue|catalog|store|shop)`,
+  `(?:(online|e-?commerce|mobile|web|android|ios|business|personal|portfolio|wordpress|shopify|new)\\s+)?(landing page|(?:single|one)[\\s-]page(?:(?:\\s+[\\p{L}]+)?\\s+(?:website|site))?|event\\s+page|website|web site|web\\s?page|web app|application(?!\\s+form)|app|site|portfolio|catalogue|catalog|store|shop)`,
 );
 const PURPOSE_STOP = new Set([
   'with', 'by', 'before', 'on', 'in', 'within', 'that', 'which', 'so', 'but', 'where', 'also', 'please', 'to',
@@ -54,7 +59,7 @@ const PURPOSE_STOP = new Set([
 ]);
 const PURPOSE_KEEP_AND = /^(?:android|ios)$/i;
 
-const PAGE_COUNT_RE = wb(`(\\d+\\s*(?:-|–|to)\\s*\\d+|\\d+|${NUM_WORDS}|single)[\\s-]*pages?(?:r)?`);
+const PAGE_COUNT_RE = wb(`(\\d+\\s*(?:-|–|to)\\s*\\d+|\\d+|${NUM_WORDS}|single)[\\s-]*(?:pages?(?:r)?|screens?)`);
 const PAGE_RANGE_RE = /\d\s*(?:-|–|to)\s*\d/;
 const PAGE_NAME = 'home\\s?page|home|about\\s+us|about|services|gallery|contact\\s+us|contact|menu|blog|portfolio|pricing|faqs?|team|products|testimonials|photos|careers|reviews|locations?';
 const PAGE_SEP = '\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*|\\s*\\/\\s*';
@@ -68,21 +73,32 @@ const PAY_METHOD = '(?:upi|cards?|credit\\s+cards?|debit\\s+cards?|net\\s?bankin
 interface FeatureDef {
   re: string;
   name: (m: string) => string;
+  /** Same family in one message, both wanted and not wanted: a contradiction to ask about. */
   family?: string;
+  /** What the feature is, however it is worded: "reserve a table" and "booking" are both "booking". */
+  key?: string;
+  /** Looser words for it, read only when the client takes something out ("skip the insta thing"). */
+  alias?: string;
   /** Not a feature inside a clause about who sends the content ("we will send photos of our products"). */
   notInContent?: boolean;
 }
 const FEATURES: FeatureDef[] = [
-  { re: 'whatsapp\\s+(?:me|us)\\s+to\\s+(?:book|order|enquire)', name: (m) => (/order/i.test(m) ? 'Orders' : /enquire/i.test(m) ? 'Enquiries' : 'Booking') + ' via WhatsApp' },
-  { re: 'whatsapp\\s+(?:button|chat|link|icon)', name: () => 'WhatsApp button' },
+  { re: 'whatsapp\\s+(?:me|us)\\s+to\\s+(?:book|order|enquire)', name: (m) => (/order/i.test(m) ? 'Orders' : /enquire/i.test(m) ? 'Enquiries' : 'Booking') + ' via WhatsApp', key: 'whatsapp' },
+  {
+    re: 'whatsapp\\s+(?:pe|par|se|on|for)\\s+(?:hi\\s+)?(?:orders?|bookings?)|(?:orders?|book(?:ings?)?)\\s+(?:(?:only|just)\\s+)?(?:on|via|through|by|over)\\s+whatsapp',
+    name: (m) => (/order/i.test(m) ? 'Orders' : 'Booking') + ' via WhatsApp', key: 'whatsapp',
+  },
+  { re: 'fill(?:s|ing)?\\s+(?:in\\s+|up\\s+|out\\s+)?(?:an?\\s+|the\\s+)?form', name: () => 'Form to fill in', key: 'contact form' },
+  { re: 'whatsapp\\s+(?:button|chat|link|icon)', name: () => 'WhatsApp button', key: 'whatsapp' },
   { re: '(?:contact|enquiry|inquiry|booking|order|feedback|registration|sign[\\s-]?up|admission|application)\\s+form', name: (m) => cap(m) },
-  { re: 'whatsapp\\s+(?:me|us)', name: () => 'Contact via WhatsApp' },
+  { re: 'whatsapp\\s+(?:me|us)', name: () => 'Contact via WhatsApp', key: 'whatsapp' },
   { re: 'pay\\s+(?:the\\s+|their\\s+)?(?:monthly\\s+|membership\\s+|class\\s+|course\\s+|school\\s+)?fees?(?:\\s+online)?|(?:fee|fees)\\s+payments?|online\\s+fee\\s+payments?', name: () => 'Online fee payment', family: 'payments' },
   { re: 'members?(?:hip)?\\s+(?:login|area|portal|plans?|cards?)|memberships?', name: () => 'Membership', family: 'login' },
   { re: '(?:class|batch|course)\\s+(?:timings?|schedules?|timetables?)|timetable', name: (m) => cap(m) },
   {
     re: '(?:table|room|class|appointment|slot|trial|demo)\\s+bookings?|(?:book|reserve)\\s+(?:a\\s+|an\\s+|your\\s+)?(?:free\\s+|trial\\s+|demo\\s+|first\\s+)?(?:table|room|class|slot|appointment|session|consultation|seat)s?|(?:free\\s+)?trial\\s+(?:class|session)(?:es|s)?',
     name: (m) => cap(m),
+    key: 'booking',
   },
   { re: 'cash\\s+on\\s+delivery|cod', name: () => 'Cash on delivery', family: 'cod' },
   {
@@ -90,36 +106,72 @@ const FEATURES: FeatureDef[] = [
     name: () => 'Online payments',
     family: 'payments',
   },
-  { re: 'online\\s+payments?|payment\\s+gateway|pay\\s+online|payments?', name: () => 'Online payments', family: 'payments' },
+  { re: 'online\\s+payments?|payment\\s+gateway|pay\\s+online|payments?|(?:only\\s+)?(?:upi|gpay|phonepe|razorpay)', name: () => 'Online payments', family: 'payments' },
+  { re: 'regist(?:er|ration)\\s+online|online\\s+registrations?|register\\s+for', name: () => 'Online registration', key: 'registration' },
   { re: 'customer\\s+(?:login|accounts?)|log\\s?in|sign\\s?in|sign\\s?up|accounts?|register', name: () => 'Customer login / accounts', family: 'login' },
-  { re: 'shopping\\s+cart|cart|checkout', name: () => 'Shopping cart' },
-  { re: 'delivery\\s+tracking|order\\s+tracking|track\\s+(?:the\\s+|their\\s+)?(?:orders?|deliver(?:y|ies))', name: (m) => cap(m) },
+  { re: 'shopping\\s+cart|cart|checkout', name: () => 'Shopping cart', key: 'cart' },
+  { re: 'delivery\\s+tracking|order\\s+tracking|track\\s+(?:the\\s+|their\\s+)?(?:orders?|deliver(?:y|ies))', name: (m) => cap(m), key: 'tracking', alias: 'tracking' },
   { re: 'admin\\s+(?:panel|dashboard)|dashboard', name: () => 'Admin panel' },
   { re: 'buy\\s+online|online\\s+buying|online\\s+shopping|purchase\\s+online|sell\\s+online|online\\s+sales', name: () => 'Online buying', family: 'buying' },
   { re: 'online\\s+orders?|online\\s+ordering|order\\s+online|ordering|(?<!in\\s)orders?', name: () => 'Online orders', family: 'buying' },
   { re: 'enquiry|enquiries|inquiry|inquiries', name: () => 'Customers can send an enquiry' },
-  { re: 'bookings?|appointments?|book(?!\\s+(?:stores?|shops?|stalls?))|reserve|reservations?', name: () => 'Booking' },
+  { re: 'bookings?|appointments?|(?<!(?:an?|the|this|our|each|every|search|read|of|library|new)\\s)book(?!\\s+(?:stores?|shops?|stalls?))|reserve|reserving|reservations?', name: () => 'Booking', key: 'booking' },
   // "photos of our studio" is a gallery; in a content clause ("we will send photos of our products") it is not
-  { re: '(?:photo\\s+)?gallery|(?:photos?|pictures?|images?)\\s+of\\s+(?:our|my|the)\\s+[\\p{L}]+', name: () => 'Gallery', notInContent: true },
+  { re: '(?:photo\\s+)?gallery|(?:photos?|pictures?|images?)\\s+of\\s+(?:our|my|the)\\s+[\\p{L}]+', name: () => 'Gallery', notInContent: true, key: 'gallery' },
   { re: 'blog', name: () => 'Blog' },
   { re: 'live\\s+chat|chat', name: () => 'Chat' },
-  { re: 'google\\s+maps?|location\\s+map|maps?', name: () => 'Map' },
+  { re: '(?:google|location|venue|route)\\s+maps?|maps?', name: () => 'Map', key: 'map', alias: 'location|directions' },
+  // only with a word for the part of the site: "we have an instagram page" is not a feature
+  {
+    re: '(?:insta(?:gram)?|ig)\\s+(?:feed|posts?|reels?|photos?|gallery|grid|integration|widget|section)',
+    name: () => 'Instagram feed', key: 'instagram', alias: 'insta(?:gram)?|ig',
+  },
+  { re: 'wish\\s?list|favou?rites\\s+list', name: () => 'Wishlist', key: 'wishlist' },
+  { re: '(?:events?\\s+|booking\\s+)?calendar', name: (m) => cap(m), key: 'calendar' },
+  { re: 'donat(?:e|ions?)\\s+(?:button|form|page|option|online)|online\\s+donations?|donate', name: () => 'Donations', key: 'donate' },
+  { re: 'rsvps?(?:\\s+form)?', name: (m) => (/form/i.test(m) ? 'RSVP form' : 'RSVP'), key: 'rsvp' },
+  { re: '(?:customer\\s+|client\\s+|google\\s+)?(?:reviews|testimonials)\\s+section|customer\\s+reviews', name: () => 'Customer reviews', key: 'reviews', alias: 'reviews|testimonials' },
+  { re: 'coupons?(?:\\s+codes?)?|discount\\s+codes?', name: () => 'Coupon codes', key: 'coupons' },
   { re: 'products?\\s+list(?:ing)?|product\\s+catalog(?:ue)?', name: () => 'Product list' },
   { re: 'search', name: () => 'Search' },
   { re: 'newsletter', name: () => 'Newsletter' },
 ];
-const FEATURE_RES = FEATURES.map((f) => ({ ...f, rx: wb(f.re) }));
+const FEATURE_RES = FEATURES.map((f) => ({ ...f, rx: wb(f.re), anyRx: wb(f.alias ? `${f.re}|${f.alias}` : f.re) }));
 
-/** The features a quote names, as comparable keys (the feature family, else its name): "Login wala kuch nahi chahiye" -> ["login"]. */
+/** The features a quote names, as comparable keys: "Login wala kuch nahi chahiye" -> ["login"], "reserve a table" -> ["booking"]. */
 export function featureKeys(quote: string): string[] {
-  const keys = new Set<string>();
-  for (const def of FEATURE_RES) {
-    for (const m of quote.matchAll(new RegExp(def.rx.source, 'giu'))) keys.add(def.family ?? def.name(m[0]).toLowerCase());
-  }
-  return [...keys];
+  const text = fixTypos(quote).text;
+  const found = FEATURE_RES.flatMap((def) =>
+    [...text.matchAll(new RegExp(def.anyRx.source, 'giu'))].map((m) => ({ start: m.index, end: m.index + m[0].length, key: def.key ?? def.family ?? def.name(m[0]).toLowerCase() })),
+  );
+  // the longest wording wins: "instagram photos of our cafe" is not also a gallery
+  found.sort((a, b) => b.end - b.start - (a.end - a.start));
+  const kept: typeof found = [];
+  for (const f of found) if (!kept.some((k) => overlaps(k, f))) kept.push(f);
+  return [...new Set(kept.map((f) => f.key))];
+}
+
+const KEEP_CASE_RE = /^(?:Instagram|WhatsApp|Google|[A-Z]{2,}|[A-Z][a-z]+[A-Z])/;
+const lowerName = (n: string) => (KEEP_CASE_RE.test(n) ? n : lowerFirst(n));
+/** Names that take no "the": "Do you want chat / online payments / booking ...", but "the 3d room viewer". */
+const NO_THE_RE = /(?:s|ing|chat|login|delivery|registration|search|support|access|integration|payment|cod|upi|rsvp|seo|on delivery|via whatsapp)$/i;
+
+/** "Do you want the Instagram feed and the blog in the first version?" */
+export function featureQuestion(names: string[]): string {
+  const items = [...new Set(names)].map((n) => (!NO_THE_RE.test(n) && !/^the\s/i.test(n) ? `the ${lowerName(n)}` : lowerName(n)));
+  const list = items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0];
+  return `Do you want ${list} in the first version?`;
+}
+
+/** Short names of the features a quote mentions ("maybe instagram feed" -> ["Instagram feed"]). */
+export function featureNames(quote: string): string[] {
+  const text = fixTypos(quote).text;
+  return featureSpans(text, { text, start: 0, end: text.length }).sort((a, b) => a.start - b.start).map((f) => f.def.name(text.slice(f.start, f.end)));
 }
 const FEATURE_EXTEND_RE = /^\s+(?:should|will|must|to|that|which)\b/i;
 
+/** What may follow a day with no month: the end, punctuation or a joining word, never a noun ("5th floor"). */
+const DAY_END = '\\s*(?:$|[.,;:!?()\\n-]|(?:and|so|or|but|if|please|pls|at|latest|itself|only|max|because|coz|cos|since|as|when|for|with|we|i|it|this|next|of|tak|ko|se|morning|evening|night)(?![\\p{L}]))';
 const DATE_SRC = [
   `\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTHS})\\.?(?:\\s+\\d{4})?`,
   `(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?`,
@@ -129,14 +181,28 @@ const DATE_SRC = [
   `(?:0?[1-9]|[12]\\d|3[01])([.-])(?:0?[1-9]|1[0-2])\\1(?:\\d{4}|\\d{2})`,
   `(?:this|next|coming)\\s+(?:${WEEKDAYS}|week|weekend|month)`,
   `end\\s+of\\s+(?:the\\s+|this\\s+|next\\s+)?(?:week|month|${MONTHS})`,
+  `(?:mid|early|late|(?:beginning|start|middle|(?:first|second|third|last)\\s+week)\\s+of)[\\s-]+(?:${MONTHS})`,
+  // a day with no month: "by 15th", "on or before the 10th", "before 5th of next month"; not "on 5th floor"
+  `(?<=(?:by|before|until|till|on|latest)\\s+(?:the\\s+)?)(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)(?:\\s+(?:of\\s+)?(?:this|next)\\s+month)?(?=${DAY_END})`,
+  `(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)(?=\\s+(?:tak|se\\s+pehle|olage|ke\\s+pehle)(?![\\p{L}]))`,
+  // a bare number only right after words about being ready: "live by 15"
+  `(?<=(?:ready|live|done|up|online|launch(?:ed)?|finish(?:ed)?|completed?|deliver(?:ed)?|deadline|needed|it)\\s+(?:by|before|on)\\s+(?:the\\s+)?)(?:0?[1-9]|[12]\\d|3[01])(?=${DAY_END})`,
   `tomorrow|today|tonight`,
   `(?:in|within)\\s+(?:\\d+|${NUM_WORDS}|a|a\\s+few|few|a\\s+couple\\s+of)\\s+(?:days?|weeks?|months?)`,
+  // "make it 3 weeks", "6 weeks is fine"
+  `(?<=(?:make\\s+it|takes?|give\\s+(?:you|u))\\s+)(?:\\d+|${NUM_WORDS})\\s+(?:days?|weeks?|months?)`,
+  `(?:\\d+|${NUM_WORDS})\\s+(?:days?|weeks?|months?)(?=\\s+(?:(?:is|are)\\s+)?(?:fine|ok|okay|enough|max|maximum|theek|thik|chalega|saaku)(?![\\p{L}]))`,
   `(?:by|before|until|till|in)\\s+(?:${MONTHS})`,
   `(?:by|before|until|till|on)\\s+(?:${WEEKDAYS})`,
 ].join('|');
 const DATE_RE = wb(DATE_SRC);
-const DEADLINE_PREFIX_RE = /(?:(?:go[\s-]live|be\s+live|live|launch(?:ed)?|ready|done|delivered|completed|finished|deadline(?:\s+is)?|due|needed|need\s+it|want\s+it|wanted)\s+)?(?:(?:by|before|on|until|till)\s+)?$/i;
-const EVENT_RE = wb('event|wedding|opening|inauguration|sale|festival|fest|exhibition|party|function|conference|workshop|seminar|concert|annual\\s+day|sports\\s+day|day\\s+celebrations?|celebration|reunion|ceremony|competition|tournament|marathon');
+const DONE_WORDS = "go[\\s-]live|be\\s+live|live|launch(?:ed)?|ready|done|up|online|deliver(?:ed)?|completed?|finish(?:ed)?|deadline(?:\\s+is)?|due|needed|need\\s+it|need|want\\s+it|wanted";
+const DEADLINE_PREFIX_RE = new RegExp(`(?:(?<![\\p{L}])(?:${DONE_WORDS})\\s+)?(?:(?<![\\p{L}])(?:on\\s+or\\s+before|latest\\s+by|by|before|on|until|till)\\s+(?:the\\s+)?)?$`, 'iu');
+/** "i'll send the photos by monday", "will send tomorrow": when the client sends something, not when the site is due. */
+const CLIENT_SENDS_RE = /(?<![\p{L}])(?:(?:will|['’]ll|shall|can|going\s+to)\s+(?:send|share|give|provide|mail|email|forward|upload)|sends|sending|bhej\p{L}*)(?![\p{L}])/iu;
+/** "new batch starts 10 feb", "we open on 5 May": something that happens then. */
+const HAPPENS_RE = wb('starts?|starting|begins?|beginning|opens?|getting\\s+married|marriage|anniversary|birthday|inaugurat\\p{L}*');
+const EVENT_RE = wb('event|wedding|opening|inauguration|sale|festival|fest|exhibition|party|meeting|agm|expo|trip|function|conference|workshop|seminar|concert|annual\\s+day|sports\\s+day|day\\s+celebrations?|celebration|reunion|ceremony|competition|tournament|marathon');
 /** "for our shop opening" after a date: up to 3 words, ending in an event word (checked with EVENT_RE). */
 const DEADLINE_FOR_EVENT_RE = /^\s+for\s+(?:(?:our|my|the|his|her|their|a|an)\s+)?(?:[\p{L}'’-]+\s+){0,2}[\p{L}'’-]+/iu;
 const SHORT_DEADLINE_RE = new RegExp(
@@ -144,30 +210,39 @@ const SHORT_DEADLINE_RE = new RegExp(
   'i',
 );
 
+const UNIT = 'k|lakhs?|hazaa?r|hajaa?r|thousand|saa?vira';
+const MONEY = `(?:₹|(?<![\\p{L}])rs\\.?|(?<![\\p{L}])inr)`;
 const AMOUNT_RE = new RegExp(
   [
+    // "between 60k and 80k", "60k to 80k", "₹60,000 - ₹80,000": one range
+    `(?<=(?<![\\p{L}])between\\s+)(?:${MONEY}\\s?)?\\d[\\d,]*(?:\\.\\d+)?\\s?(?:${UNIT})?\\s+(?:and|to)\\s+(?:${MONEY}\\s?)?\\d[\\d,]*(?:\\.\\d+)?(?:\\s?(?:${UNIT})(?![\\p{L}])|(?![\\d\\p{L}]))`,
+    `(?<![\\p{L}\\p{N}])(?:${MONEY}\\s?)?\\d[\\d,]*(?:\\.\\d+)?\\s?(?:${UNIT})?\\s?(?:-|–|to)\\s?(?:${MONEY}\\s?)?\\d[\\d,]*(?:\\.\\d+)?\\s?(?:${UNIT})(?![\\p{L}])`,
     `(?:₹|(?<![\\p{L}])rs\\.?|(?<![\\p{L}])inr)\\s?\\d[\\d,]*(?:\\.\\d+)?(?:\\s?(?:k|lakhs?)(?![\\p{L}]))?(?:\\s?-\\s?(?:₹|rs\\.?)?\\s?\\d[\\d,]*(?:\\s?(?:k|lakhs?)(?![\\p{L}]))?)?`,
-    `(?<![\\p{L}\\p{N}])\\d[\\d,]*(?:\\.\\d+)?(?:\\s?-\\s?\\d[\\d,]*(?:\\.\\d+)?)?\\s?(?:k|lakhs?|rupees|rs\\.?|inr|\\/-)(?![\\p{L}])`,
+    `(?<![\\p{L}\\p{N}])\\d[\\d,]*(?:\\.\\d+)?(?:\\s?-\\s?\\d[\\d,]*(?:\\.\\d+)?)?\\s?(?:${UNIT}|rupees|rs\\.?|inr|\\/-)(?![\\p{L}])`,
+    // a plain figure right after the budget word: "budget is 25000", "Budget is fixed at 40,000"
+    `(?<=(?<![\\p{L}])(?:budget|cost|price|pay|spend)(?![\\p{L}])[^.\\n\\d]{0,25})(?!20\\d\\d(?!\\d))\\d{1,3}(?:,\\d{2,3})+(?![\\d,])|(?<=(?<![\\p{L}])(?:budget|cost|price|pay|spend)(?![\\p{L}])[^.\\n\\d]{0,25})(?!20\\d\\d(?!\\d))\\d{4,7}(?!\\d)`,
   ].join('|'),
   'giu',
 );
 const BUDGET_WORD_RE = /(?<![\p{L}])(?:budget|cost|price|pay|spend|quote)(?![\p{L}])/iu;
 
-const CONTENT_RE = /\b(?:(?:we|i|they|he|she|client|the client|(?:my|our|his|her|their)\s+[a-z]+|[A-Z][a-z]+)\s+(?:will|shall|can|would|'ll|’ll)|(?:we|i|they|he|she)['’]ll)\s+(?:send|provide|give|share|write|supply|handle|take|shoot|click|prepare|arrange|do)\s+(?:[\w'’-]+\s+){0,4}?(?:text|texts|content|photos?|images?|pictures?|logo|details|copy|information|info|material|materials|everything|videos?|menu|prices|product\s+list)\b|\b(?:text|content|photos?|images?|logo)\b.{0,30}\b(?:provided|sent|given|supplied)\s+by\b|\b(?:text|content|photos?|images?|pictures?|logo|details)\s+(?:main|mai|mein|hum|ham)\s+(?:bhej|de|send|provide)\w*/i;
+const CONTENT_RE = /\b(?:(?:we|i|they|he|she|client|the client|(?:my|our|his|her|their)\s+[a-z]+|[A-Z][a-z]+)\s+(?:will|shall|can|would|'ll|’ll)|(?:we|i|they|he|she)['’]ll)\s+(?:send|provide|give|share|write|supply|handle|take|shoot|click|prepare|arrange|do)\s+(?:[\w'’-]+\s+){0,4}?(?:text|texts|content|photos?|images?|pictures?|logo|details|copy|information|info|material|materials|everything|videos?|menu|prices|product\s+list)\b|\b(?:text|content|photos?|images?|logo)\b.{0,30}\b(?:provided|sent|given|supplied)\s+by\b|\b(?:text|content|photos?|images?|pictures?|logo|details)\s+(?:main|mai|mein|hum|ham)\s+(?:bhej|de|send|provide)\w*|\b(?:you|u)\s+(?:(?:can|could|should|will|please|pls|have\s+to)\s+)?(?:write|prepare|provide|handle|arrange|source|create|do)\s+(?:[\w'’-]+\s+){0,3}?(?:text|texts|content|copy|photos?|images?|pictures?)\b|\b(?:my|our|his|her)\s+[a-z]+\s+(?:sends|gives|writes|provides|handles|takes|shares)\s+(?:[\w'’-]+\s+){0,3}?(?:text|content|photos?|images?|pictures?|logo|copy|details)\b|\b(?:text|content|photos?|images?|pictures?|logo)\s+(?:is|are)\s+(?:already\s+|all\s+)?(?:ready|available|done)\b/i;
 // someone keeps the site up to date after launch: needs something that is maintained, not "handle product photos"
 const MAINTAIN_RE =
   /\b[\p{L}]+\s+(?:will|would|can|'ll|’ll)\s+(?:update|manage|maintain|handle|edit)\s+(?:the\s+|our\s+|my\s+|all\s+)?(?:site|website|app|products?|stock|inventory|prices|menu|listings?|catalogue|catalog|content|blog|orders)(?!\s+(?:photos?|pictures?|images?|shoots?|descriptions?))\b/iu;
 const SUPPORT_RE = wb('(?:monthly|yearly|annual|ongoing)\\s+(?:support|maintenance|updates)|(?:support|maintenance)\\s+for\\s+\\d+\\s+months?');
 const APPROVAL_RE = wb(
-  'approves?|approved\\s+by|approval|final\\s+(?:say|call|decision)|signs?\\s+off|sign-off|will\\s+decide|decides' +
+  'approves?|approved\\s+by|approval|final\\s+(?:say|call|decision|ok|okay|nod)|signs?\\s+off|sign-off|will\\s+decide|decides|finali[sz]es' +
+    // "I decide everything", "we both decide"
+    '|(?<=(?<![\\p{L}])(?:i|we|they)\\s+(?:both\\s+|only\\s+|alone\\s+|myself\\s+)?)decide(?=\\s*(?:$|[.,;!]|everything|it|all|myself))' +
     // "I'll decide everything", "I will finalise it myself"; not "I'll finalise the colours"
     "|(?:(?:will|shall)\\s+|['’]ll\\s+)(?:decide|finali[sz]e)(?=\\s*(?:$|[.,;!]|everything|it|all|myself))",
 );
-const REVISIONS_RE = wb(`(?:\\d+|${NUM_WORDS}|unlimited)\\s+(?:rounds?\\s+of\\s+)?(?:revisions?|changes|edits|corrections)|(?:\\d+|${NUM_WORDS})\\s+rounds?`);
-const DOMAIN_RE = wb('(?:we|i)\\s+(?:already\\s+)?(?:have|own|bought)\\s+(?:a\\s+|the\\s+|our\\s+)?(?:domain|website\\s+address|hosting)|[\\w-]+\\.(?:co\\.in|com|in|org|net)');
+const REVISIONS_RE = wb(`(?:revisions?|changes?|edits?)\\s+(?:(?:max|maximum|only|upto|up\\s+to)\\s+)?(?:\\d|${NUM_WORDS})\\s+(?:times?|rounds?)|(?:\\d+|${NUM_WORDS}|unlimited)\\s+(?:(?:rounds?\\s+of|times?|baar|sala|free)\\s+)?(?:revisions?|changes?|edits?|corrections?)|(?:\\d+|${NUM_WORDS})\\s+rounds?`);
+const DOMAIN_RE = wb('(?:we|i)\\s+(?:already\\s+)?(?:have|own|bought)\\s+(?:a\\s+|the\\s+|our\\s+)?(?:domain(?:\\s+(?:name\\s+)?[\\w-]+\\.(?:co\\.in|com|in|org|net))?|website\\s+address|hosting)|[\\w-]+\\.(?:co\\.in|com|in|org|net)');
 const COLOURS = 'red|blue|green|yellow|orange|purple|pink|black|white|gold|golden|grey|gray|brown|maroon|navy|teal|beige|cream';
-const SHADE = 'dark|light|navy|sky|royal|deep|bright|pastel|olive|off';
-const ONE_COLOUR = `(?:(?:${SHADE})\\s+)?(?:${COLOURS})`;
+const SHADE = 'dark|light|navy|sky|royal|deep|bright|pastel|olive|off|neon|warm|cool|soft|muted|earthy|pale|rich|neutral';
+const ONE_COLOUR = `(?:(?:${SHADE})\\s+){0,2}(?:${COLOURS})`;
 const COLOUR_LIST = `${ONE_COLOUR}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)${ONE_COLOUR})*(?:\\s+(?:colou?rs?|theme|shades?|tones?|combination|scheme))?`;
 /** A sentence that only names colours: "White and green.", "Mostly navy blue and white please." */
 const COLOURS_ONLY_RE = new RegExp(
@@ -176,34 +251,145 @@ const COLOURS_ONLY_RE = new RegExp(
 );
 /** A web address, also with newer endings ("cult.fit"). Only read as one after "like" or "similar to". */
 const SITE = '(?!(?:this|that|it|these|those)\\.)(?:www\\.)?[\\p{L}\\d-]{2,}(?:\\.[a-z]{2,10}){1,2}';
-/** A named site before "website": "the Nike", "Urban Company". Not "a booking website". */
-const NAMED_SITE =
-  "(?:the\\s+)?(?!(?:a|an|the|this|that|our|my|your|his|her|their|old|new|online|simple|small|business|booking|shopping|e-?commerce)\\s)[\\p{L}\\d'’&-]+(?:\\s+[\\p{L}\\d'’&-]+)?";
-const SITE_WORD = '\\s+(?:website|web\\s+site|site|app|page)';
+/** Words that cannot start the name of a site: "like a booking website", "like our old site", "like to have". */
+const NOT_A_NAME =
+  "(?!(?:an?|the|this|that|it|these|those|our|my|your|his|her|their|old|new|online|simple|small|business|booking|shopping|e-?commerce|to|we|i|you|they|he|she|there|what|how|when|if|in|on|for|and|or|so|all|any|some|other|others|normal|regular|any|most|me|us|people|something|anything|everything|having|one|same|above|below|before|last|next)(?![\\p{L}'’-]))";
+const NAME_WORD = "(?!(?:website|web|site|app|page|but|with|and|for|in|so|which|that|look|style|please|is|are|was|has|have|if|because)(?![\\p{L}]))[\\p{L}\\d][\\p{L}\\d'’&.-]*";
+/** A named site: "the Nike", "Urban Company", "blue tokai". */
+const NAMED_SITE = `(?:the\\s+)?${NOT_A_NAME}${NAME_WORD}(?:\\s+${NAME_WORD}){0,3}`;
+const SITE_WORD = "(?:['’]s)?\\s+(?:website|web\\s+site|site|app|page|one)";
+const LOOK = '(?:look|looks|feel|design|style|theme|layout|vibe|colou?rs?)';
 const LOOKS =
-  '(?:(?:should|must|can|it|to|the|and|is|be)\\s+)*(?:look|looks|feel|design|style|theme|layout)(?:\\s+and\\s+feel)?(?:\\s+(?:should\\s+be|can\\s+be|is|be))?';
+  `(?:(?:should|must|can|it|to|the|and|is|be)\\s+)*${LOOK}(?:\\s+and\\s+feel)?(?:\\s+(?:should\\s+be|can\\s+be|is|be))?`;
 const SOMETHING = "something(?:(?:\\s+|\\s*,\\s*)(?!like|similar)[\\p{L}-]+){0,4}?\\s*,?";
-const LIKE = '(?:(?:exactly|just|more|very|a\\s+bit|quite)\\s+)?(?:like|similar\\s+to)';
+/** "like" for a comparison, never the verb ("we like", "would like"). */
+const LIKE_WORD = "(?:(?<!(?:would|should|will|['’]d|i|we|you|they|he|she|also|really|don['’]?t|not|people|customers|do)\\s+)like|similar\\s+to|inspired\\s+by)";
+const LIKE = `(?:(?:exactly|just|more|very|a\\s+bit|quite)\\s+)?${LIKE_WORD}`;
+const REF_COLOURS = `(?:(?:\\s*,\\s*|\\s+)(?:(?:but|in|with|mostly)\\s+)*${COLOUR_LIST}(?![\\p{L}]))?`;
 /**
- * A reference site for the look: "something like the cult.fit website, white and green", "design similar
- * to nykaa.com", "should look like the Nike website". "A website like Amazon" says what to build instead.
+ * A reference for the look: "something like the cult.fit website, white and green", "like blue tokai
+ * website", "should look like Nike", "reference - nykaa fashion", "Haldiram jaisi website", "design airbnb
+ * tara irli". "A website like Amazon" compares what to build: that is a vague phrase (vagueWords.ts).
  */
 const DESIGN_REF_RE = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:(?:(?:${LOOKS}|${SOMETHING})\\s+)?${LIKE}\\s+(?:the\\s+)?${SITE}(?:${SITE_WORD})?|(?:${LOOKS}|${SOMETHING})\\s+${LIKE}\\s+${NAMED_SITE}${SITE_WORD})(?![\\p{L}\\p{N}])(?:(?:\\s*,\\s*|\\s+)(?:(?:but|in|with|mostly)\\s+)*${COLOUR_LIST}(?![\\p{L}]))?`,
+  `(?<![\\p{L}\\p{N}])(?:` +
+    [
+      `(?:(?:${LOOKS}|${SOMETHING})\\s+)?${LIKE}\\s+(?:the\\s+)?${SITE}(?:${SITE_WORD})?`,
+      `(?:(?:${LOOKS}|${SOMETHING})\\s+)?${LIKE}\\s+${NAMED_SITE}${SITE_WORD}`,
+      `${LOOKS}\\s+${LIKE}\\s+${NAMED_SITE}(?=\\s*(?:$|[.,;!?\\n]|(?:but|with|and|please)(?![\\p{L}])))`,
+      `(?:the\\s+)?same\\s+${LOOK}(?:\\s+and\\s+feel)?\\s+(?:as|like|of)\\s+(?:${SITE}|${NAMED_SITE})(?:${SITE_WORD})?`,
+      `(?:design\\s+|style\\s+)?references?(?:\\s+(?:site|website|is))*\\s*(?:[-–:]\\s*)?(?:${SITE}|${NAMED_SITE})(?=\\s*(?:$|[.,;!?\\n]|(?:but|with|and|please|website|site)(?![\\p{L}])))`,
+      `(?:(?:${LOOK})\\s+)?${NOT_A_NAME}(?!(?:${LOOK})\\s)${NAME_WORD}(?:\\s+(?:ke|ki)|\\s+${NAME_WORD})?\\s+(?:jais[aei]|th?ara)(?![\\p{L}])(?:\\s+(?:website|site|design|irli|irbeku|beku|chahiye|look(?:\\s+mein)?))*`,
+    ].join('|') +
+    `)(?![\\p{L}\\p{N}])${REF_COLOURS}`,
   'giu',
 );
 const DESIGN_RE = wb(
-  `(?:${COLOURS})(?:\\s*(?:and|&|,)\\s*(?:${COLOURS}))*\\s+(?:colou?rs?|theme|colou?r\\s+scheme)|(?:colou?rs?|theme|brand\\s+colou?rs?)\\s*(?:is|are|:|should\\s+be)\\s+(?:${COLOURS})(?:\\s*(?:and|&|,)\\s*(?:${COLOURS}))*|(?:dark|light|pastel|minimal|minimalist)\\s+(?:theme|mode|design|style|look|colou?rs?)`,
+  // "warm brown colours", "red and white theme", "Colours: green and earthy brown", "colours pink and gold"
+  `${ONE_COLOUR}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)${ONE_COLOUR})*\\s+(?:colou?rs?|theme|colou?r\\s+scheme|shades?|tones?|palette)|(?:colou?rs?|theme|brand\\s+colou?rs?)\\s*(?:(?:is|are|:|-|should\\s+be|can\\s+be|will\\s+be|in)\\s*)?${ONE_COLOUR}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)${ONE_COLOUR})*|(?:dark|light|pastel|minimal|minimalist)\\s+(?:theme|mode|design|style|look|colou?rs?)`,
 );
+
+/** The whole quote only names a site or style to look like ("like X website", "similar look to X"): design, never what to build. */
+export function isStyleReference(quote: string): boolean {
+  const q = quote.trim().replace(/[\s.,;:!?]+$/, '');
+  const lead = /^(?:(?:i|we)\s+)?(?:(?:want|need|prefer|would\s+like|love)\s+)?(?:(?:it|the|a|an|my|our|very|same|similar|should|must|to|be|something|design|look|looks|style|feel|theme|website|site|page|and)[\s:,-]+)*/i.exec(q)![0];
+  const rest = q.slice(lead.length);
+  if (/(?<![\p{L}])for\s+(?:my|our|the|a|an)(?![\p{L}])/iu.test(q)) return false;
+  return /^(?:(?:exactly|just|more|very|a\s+bit|quite)\s+)?(?:like|similar\s+to|to|as|same\s+as|inspired\s+by|references?)(?![\p{L}])/iu.test(rest) || matchesIn(q, { text: q, start: 0, end: q.length }, DESIGN_REF_RE).some((m) => m.end - m.start >= q.length - 3);
+}
+
+// ---------------------------------------------------------------------------
+// What the business is
+
+const BUSINESS_NOUN_RE = wb(
+  'business|company|firm|agency|shop|store|caf[eé]|restaurant|hotel|homestay|resort|bakery|clinic|hospital|school|college|academy|institute|cent(?:re|er)|coaching|classes|studio|salon|parlou?r|spa|gym|boutique|ngo|trust|foundation|charity|startup|services?|dealership|garage|farm|nursery|pharmacy|laundry|kitchen|catering|bar|pub|club|factory|workshop|dukaan|dukan|angadi',
+);
+const BIZ_START_RES = [
+  // "We are opening", "i run", "my wife owns"
+  /(?<![\p{L}])(?:i|we|my\s+[\p{L}]+)(?:\s+am|\s+are|\s+is|['’](?:m|re))?\s+(?:(?:just|also|currently|about\s+to|planning\s+to|going\s+to)\s+)?(?:run|runs|running|own|owns|manage|opening|open|opened|starting|start|started|launching|setting\s+up)\s+(?:up\s+)?(?=(?:an?|our|my)\s)/iu,
+  // "We're a small NGO", "I'm a wedding photographer"
+  /(?<![\p{L}])(?:we\s+are|we['’]?re|i\s+am|i['’]?m)\s+(?=(?:an?|the)\s)/iu,
+  // "meri mithai ki dukaan hai", "namma homestay ide"
+  /(?<![\p{L}])(?:meri|mera|mere|hamari|hamara|hamare|namma|nanna)\s+(?=(?:[\p{L}]+\s+){1,4}(?:hai|hain|ide|idhe)(?![\p{L}]))/iu,
+  // "Dr Meena here, physiotherapy clinic in Mysore"
+  /(?<![\p{L}])here\s*[,.-]\s*/iu,
+  // "for our boutique Rangoli Threads"
+  /(?<![\p{L}])(?:for|of)\s+(?=(?:our|my)\s)/iu,
+];
+const BIZ_STOP_RE =
+  /^(?:and|so|but|with|need|needs|want|wants|where|that|which|who|because|coz|since|as|now|looking|we|i|they|it|have|has|had|is|are|was|for|to|please|would|should|will|also|if|here|hai|hain|ide|idhe|antha|working|selling|based|on|by|liye|ke|website|site|app)$/i;
+const NOT_A_BUSINESS_RE = /(?<![\p{L}])(?:bit|little|lot|beginner|fan|student|team|website|site|app|blog|page|campaign|sale|new\s+batch|long)(?![\p{L}])/iu;
+const BIZ_NAME_LEAD_RE = /^\s*,?\s+(?:(?:is\s+)?called|named|(?:(?:the|our|its)\s+)?name\s+is|name\s*[-–:])\s+/iu;
+const BIZ_PLACE_RE = /^(?:in|at|near|from)$/i;
+
+/** "a driving school in hebbal, name is Safe Wheels" -> "a driving school in hebbal called Safe Wheels". */
+const tidyBusiness = (q: string) => q.replace(/\s*,?\s+(?:(?:the|our|its)\s+)?name\s+is\s+/iu, ' called ').replace(/\s+(?:hai|hain|ide|idhe)(?=\s*,)/iu, '');
+
+/** Where the client says what their business is: "a small cafe in Saraswathipuram called Bean There". */
+function findBusiness(text: string, sentence: Piece): { start: number; end: number } | null {
+  const wordAt = (pos: number) => {
+    const m = /^(\s*)((?:[\p{L}\d&'’+-]|\.(?=\p{L}))+)/u.exec(text.slice(pos, sentence.end));
+    return m && { word: m[2], start: pos + m[1].length, end: pos + m[0].length };
+  };
+  const isCap = (w: string) => /^[\p{Lu}\d&]/u.test(w);
+  for (const [kind, re] of BIZ_START_RES.entries()) {
+    const m = re.exec(sentence.text);
+    if (!m) continue;
+    const start = sentence.start + m.index + m[0].length;
+    let end = start;
+    let count = 0;
+    let placed = false;
+    for (let w = wordAt(end); w && count < 9; w = wordAt(end)) {
+      // "mithai ki dukaan": "ki" joins the words; "ke liye" ends them
+      const joins = kind === 2 && /^k[aei]$/i.test(w.word);
+      if (!joins && BIZ_STOP_RE.test(w.word)) break;
+      if (/^(?:called|named)$/i.test(w.word)) break;
+      if (BIZ_PLACE_RE.test(w.word)) {
+        const place = wordAt(w.end);
+        if (placed || !place || !count || BIZ_STOP_RE.test(place.word) || /^(?:the|a|an)$/i.test(place.word)) break;
+        end = place.end;
+        placed = true;
+        const more = wordAt(end);
+        if (more && isCap(more.word) && isCap(place.word)) end = more.end;
+        break;
+      }
+      end = w.end;
+      count++;
+    }
+    const noun = text.slice(start, end).replace(/^(?:an?|the|our|my)(?:\s+|$)/i, '');
+    // "my shop" says nothing new; "a gym" does when the client says they run it
+    const aside = /^(?:\s+(?:hai|hain|ide|idhe))?\s*,\s*(?=(?:\p{Lu}[\p{L}\d'’&]*)(?:\s+[\p{Lu}&][\p{L}\d'’&]*)*\s*(?:[,.]|$|antha))/u.exec(text.slice(end, sentence.end));
+    if (!noun || (kind > 0 && wordCount(noun) < 2 && !placed && !aside) || /^(?:small\s+|new\s+|own\s+)*(?:business|shop|store|company)$/i.test(noun) || NOT_A_BUSINESS_RE.test(noun) || (kind > 1 && noun.search(BUSINESS_NOUN_RE) < 0)) continue;
+    // the name: "called Bean There", ", name is Safe Wheels", "hai, Gupta Sweets"
+    const after = text.slice(end, sentence.end);
+    const lead = BIZ_NAME_LEAD_RE.exec(after);
+    const nameFrom = lead ? end + lead[0].length : aside ? end + aside[0].length : -1;
+    if (nameFrom >= 0) {
+      let to = nameFrom;
+      for (let i = 0, w = wordAt(to); w && i < 5; i++, w = wordAt(to)) {
+        const first = wordAt(nameFrom)!;
+        if (isCap(first.word) ? !isCap(w.word) : i >= 2 || BIZ_STOP_RE.test(w.word) || BIZ_PLACE_RE.test(w.word)) break;
+        to = w.end;
+      }
+      if (to > nameFrom) end = to;
+    }
+    return { start: /^(?:our|my)\s/i.test(text.slice(start)) ? start + text.slice(start).search(/\s/) + 1 : start, end };
+  }
+  return null;
+}
+
 const LANGS = 'english|kannada|hindi|tamil|telugu|malayalam|marathi|bengali|gujarati|urdu|punjabi|odia|konkani|tulu';
 const LANG_RE = wb(`(?:${LANGS})(?:(?:\\s*,\\s*|\\s+and\\s+|\\s*&\\s*)(?:${LANGS}))*`);
+
+const PERHAPS_RE = wb('perhaps|possibly');
+const EXACT_COUNT_RE = wb('(?:exactly|only|total(?:\\s+of)?)\\s+\\d+\\s+(?:products?|items?|photos?|courses?|rooms?|dishes|services?|listings?|properties|flats|videos?)');
 
 const HEDGE_RE = wb('maybe|later|perhaps|if\\s+possible|optional|might');
 /** A question that is really a request: "Can you make a website for my shop?", "Please could you...". */
 const REQUEST_START_RE = /^(?:(?:hi|hello|hey|sir|madam|ma'am|bro)[\s,!.]+)*(?:please\s+)?(?:can|could|will|would)\s+(?:you|u)\b|^please\b/i;
 /** Common Kannada / Hindi words in mixed-language requests. Clauses with them keep the short English quote, so these words are never part of a Confirmed fact. */
 const NON_ENGLISH_RE = wb(
-  'namma|nanna|ondu|beku|bekku|maadi|madi|irli|idhe|ide|ge|alli|mujhe|muje|chahiye|chaiye|ke|liye|ka|ki|hai|hain|hona|hoga|apne|apna|apni|mera|meri|mere|hamara|hamare|hamari|aur|bhi|wala|wali|karo|kar|dena|dedo|chahte|chahta|chahti',
+  'namma|nanna|ondu|beku|bekku|maadi|madi|irli|idhe|ide|ge|alli|mujhe|muje|chahiye|chaiye|ke|liye|ka|ki|hai|hain|hona|hoga|apne|apna|apni|mera|meri|mere|hamara|hamare|hamari|aur|bhi|wala|wali|karo|kar|dena|dedo|chahte|chahta|chahti|mattu|irbeku|agbeku|haaki|saaku|olage|antha|jisme|sirf|lenge',
 );
 
 // ---------------------------------------------------------------------------
@@ -229,13 +415,13 @@ function overlaps(a: { start: number; end: number }, b: { start: number; end: nu
 /** "40-50k" -> 40000 and 50000; "₹1.5 lakh" -> 150000. Null when no amount is found. */
 export function parseAmounts(q: string): number[] | null {
   const all = [
-    ...q.matchAll(/(₹|(?<![\p{L}])rs\.?\s?|(?<![\p{L}])inr\s?)?(\d[\d,]*(?:\.\d+)?)\s?(k|lakhs?|l)?(?![\p{L}])(?:\s?(?:-|–|to)\s?(?:₹|rs\.?\s?)?(\d[\d,]*(?:\.\d+)?)\s?(k|lakhs?|l)?(?![\p{L}]))?/giu),
+    ...q.matchAll(/(₹|(?<![\p{L}])rs\.?\s?|(?<![\p{L}])inr\s?)?(\d[\d,]*(?:\.\d+)?)\s?(k|lakhs?|l|hazaa?r|hajaa?r|thousand|saa?vira)?(?![\p{L}])(?:\s?(?:-|–|to|(?<=\bbetween\b.*)and)\s?(?:₹|rs\.?\s?)?(\d[\d,]*(?:\.\d+)?)\s?(k|lakhs?|l|hazaa?r|hajaa?r|thousand|saa?vira)?(?![\p{L}]))?/giu),
   ];
   // prefer a figure marked as money (₹, rs, k, lakh), else a number of at least 1,000
   const found = all.find((x) => x[1] || x[3] || x[5]) ?? all.find((x) => Number(x[2].replace(/,/g, '')) >= 1000);
   if (!found) return null;
   const m = [found[0], found[2], found[3], found[4], found[5]];
-  const unit = (u?: string) => (!u ? 1 : /^k$/i.test(u) ? 1000 : 100000);
+  const unit = (u?: string) => (!u ? 1 : /^l/i.test(u) ? 100000 : 1000);
   const num = (s: string) => Number(s.replace(/,/g, ''));
   // "40-50k": the unit after the second number applies to both
   const u2 = unit(m[4] ?? m[2]);
@@ -382,6 +568,11 @@ function detectProject(text: string, clause: Piece, vague: VagueMatch[]): Raw[] 
     const prefix = m[1] ?? '';
     const noun = m[2];
     if (/^(?:store|shop)$/i.test(noun) && !/online|commerce/i.test(prefix)) continue;
+    // "same as the playo app": a site to compare with, not the one to build ("like a booking website" is)
+    if (/(?<![\p{L}])(?:like|as|similar\s+to|inspired\s+by)\s+(?!(?:an?|my|our)\s)(?:[\p{L}\d.'’-]+\s+){1,3}$/iu.test(text.slice(clause.start, start)) && !/(?<![\p{L}])(?:would|we|i)\s+(?:also\s+)?like\s/iu.test(text.slice(clause.start, start))) continue;
+    // "my friend has a site like petsworld.com": somebody else's site, named for its look
+    const before = text.slice(clause.start, start);
+    if (/(?<![\p{L}])(?:fri?e?nds?|cousin|brother|sister|uncle|neighbou?r|competitors?|they|he|she|someone)(?:['’]s)?\s+(?:(?:also|already)\s+)?(?:(?:has|have|had|got|made)\s+)?(?:an?\s+|the\s+)?$/iu.test(before)) continue;
 
     // purpose: "website for my clothing business"
     const rest = text.slice(end, clause.end);
@@ -455,12 +646,61 @@ const COUNTED_LIST_RE = new RegExp(`^[ \\t]*[-–:(][ \\t]*(${PAGE_ITEM}(?:(?:${
  */
 export function settlesPages(quote: string): boolean {
   for (const m of quote.matchAll(new RegExp(PAGE_COUNT_RE.source, 'giu'))) if (!PAGE_RANGE_RE.test(m[1])) return true;
-  for (const m of quote.matchAll(new RegExp(PAGE_RUN_RE.source, 'giu'))) if (m[0].split(PAGE_SEP_RE).filter((x) => x.trim()).length >= 2) return true;
-  return false;
+  for (const m of quote.matchAll(new RegExp(PAGE_RUN_RE.source, 'giu'))) if (m[0].split(PAGE_SEP_RE).filter((x) => x.trim()).length >= 2 && !FEATURE_NEXT_RE.test(quote.slice(m.index + m[0].length))) return true;
+  return pageNames(quote).length >= 2;
+}
+
+/** A page name followed by one of these is a feature: "location map", "contact form", "gallery section". */
+const FEATURE_NEXT_RE = /^\s+(?:map|maps|form|forms|button|link|feed|card|board|list|photos?|details|info)(?![\p{L}])/iu;
+const LIST_LEAD_RE = /(?<![\p{L}])(?:pages?|screens?|sections?)(?:[ \t]+[\p{L}]+){0,2}[ \t]*(?:[-–:(]+|are|(?:will|would|should|can)[ \t]+be|=)[ \t]*(?:the[ \t]+)?/iu;
+const LIST_START_RE = /^(?:(?:actually|ok|okay|yes|so|and|also|just|only|we|i|need|want|should\s+have|have|pages?|with)\s+)*/i;
+const NOT_A_PAGE_RE = /(?<![\p{L}])(?:form|button|map|feed|integration|gateway|whatsapp|chat|website|site|app|budget|colou?rs?|is|are|will|not|no)(?![\p{L}])/iu;
+
+/**
+ * A list of pages with any names in it: "screens - login, menu, plan", or a sentence that is only a list
+ * ("home, courses, fees, gallery, contact"), which needs two names the rules know.
+ */
+function findPageList(text: string, sentence: Piece): { start: number; end: number; names: string[] } | null {
+  const lead = LIST_LEAD_RE.exec(sentence.text);
+  const from = sentence.start + (lead ? lead.index + lead[0].length : LIST_START_RE.exec(sentence.text)![0].length);
+  const body = /^[^.;!?\n():]*/.exec(text.slice(from, sentence.end))![0];
+  const known = new RegExp(`^(?:${PAGE_NAME})$`, 'iu');
+  const names: string[] = [];
+  let end = from;
+  let at = 0;
+  let whole = true;
+  for (const part of body.split(new RegExp(`(${PAGE_SEP})`, 'i'))) {
+    const isSep = new RegExp(`^(?:${PAGE_SEP})$`, 'i').test(part);
+    if (!isSep) {
+      const name = part.trim().replace(/^(?:an?|the)\s+/i, '').replace(/\s+pages?$/i, '');
+      if (!name || wordCount(name) > 2 || !/^[\p{L}'’ -]+$/u.test(name) || NOT_A_PAGE_RE.test(name)) {
+        whole = false;
+        break;
+      }
+      names.push(name);
+      end = from + at + part.trimEnd().replace(/\s+pages?$/i, '').length;
+    }
+    at += part.length;
+  }
+  const knownCount = names.filter((n) => known.test(n)).length;
+  if (names.length < 2 || knownCount < 1) return null;
+  if (!lead && (!whole || names.length < 3 || knownCount < 2)) return null;
+  const lead0 = /^\s*(?:(?:an?|the)\s+)?/i.exec(text.slice(from, end))![0].length;
+  return { start: from + lead0, end, names };
+}
+
+/** The pages in a page point's quote, or [] when it only has a count. */
+export function pageNames(quote: string): string[] {
+  const text = fixTypos(quote).text;
+  return splitSentences(text)
+    .flatMap((s) => detectPages(text, s))
+    .filter((r) => /^Pages:/.test(r.statement))
+    .flatMap((r) => r.statement.replace(/^Pages:\s*/, '').split(/\s*,\s*/));
 }
 
 function detectPages(text: string, sentence: Piece): Raw[] {
   const out: Raw[] = [];
+  const full = findPageList(text, sentence);
   for (const { start, end, m } of matchesIn(text, sentence, PAGE_COUNT_RE)) {
     const n = m[1].toLowerCase().replace(/\s*(?:–|to)\s*/, '-');
     const range = PAGE_RANGE_RE.test(m[1]);
@@ -482,10 +722,26 @@ function detectPages(text: string, sentence: Piece): Raw[] {
       name: `${names.join(', ')} pages`,
     });
   }
-  for (const { start, end, m } of matchesIn(text, sentence, PAGE_RUN_RE)) {
+  if (full && !out.some((o) => /^Pages:/.test(o.statement) && o.start <= full.start && full.end <= o.end)) {
+    for (let i = out.length - 1; i >= 0; i--) if (/^Pages:/.test(out[i].statement)) out.splice(i, 1);
+    out.push({
+      kind: 'pages', decision: 2, start: full.start, end: full.end, clause: sentence,
+      statement: `Pages: ${full.names.map(cap).join(', ')}`, name: `${full.names.join(', ')} pages`,
+    });
+  }
+  for (const run of matchesIn(text, sentence, PAGE_RUN_RE)) {
+    const { start, m } = run;
+    let end = run.end;
+    let names = m[0].split(PAGE_SEP_RE).map((s) => s.trim()).filter(Boolean);
+    // "menu and location map": the last one is a feature, not a page
+    if (FEATURE_NEXT_RE.test(text.slice(end))) {
+      names = names.slice(0, -1);
+      if (!names.length) continue;
+      end = start + m[0].slice(0, m[0].toLowerCase().lastIndexOf(m[0].split(PAGE_SEP_RE).pop()!.toLowerCase())).replace(new RegExp(`(?:${PAGE_SEP})$`, 'i'), '').length;
+    }
     if (out.some((o) => /^Pages:/.test(o.statement) && overlaps(o, { start, end }))) continue;
-    const names = m[0].split(PAGE_SEP_RE).map((s) => s.trim()).filter(Boolean);
     if (names.length < 2) {
+      if (full) continue;
       const single = names[0]?.toLowerCase() ?? '';
       const followedByPage = /^\s+(?:page|section)\b/i.test(text.slice(end));
       if (!UNAMBIGUOUS_PAGES.has(single) && !followedByPage) continue;
@@ -500,11 +756,11 @@ function detectPages(text: string, sentence: Piece): Raw[] {
 }
 
 /** Where features are named in a clause (the longest match wins). */
-function featureSpans(text: string, clause: Piece, isContent = false): { start: number; end: number; def: FeatureDef }[] {
+function featureSpans(text: string, clause: Piece, isContent = false, loose = false): { start: number; end: number; def: FeatureDef }[] {
   const found: { start: number; end: number; def: FeatureDef }[] = [];
   for (const def of FEATURE_RES) {
     if (isContent && def.notInContent && !/gallery/i.test(clause.text)) continue;
-    for (const { start, end } of matchesIn(text, clause, def.rx)) found.push({ start, end, def });
+    for (const { start, end } of matchesIn(text, clause, loose ? def.anyRx : def.rx)) found.push({ start, end, def });
   }
   found.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
   const kept: typeof found = [];
@@ -516,7 +772,7 @@ const PAGE_WORD_NEXT_RE = /^\s+page(?![\p{L}])/iu;
 
 /** Features and single pages ("contact page") a clause names, for finding what the client drops. */
 function thingsIn(text: string, clause: Piece): Thing[] {
-  const features: Thing[] = featureSpans(text, clause).map(({ start, end, def }) => ({ start, end, name: def.name(text.slice(start, end)) }));
+  const features: Thing[] = featureSpans(text, clause, false, true).map(({ start, end, def }) => ({ start, end, name: def.name(text.slice(start, end)) }));
   const pages = matchesIn(text, clause, PAGE_RUN_RE)
     .filter(({ start, end, m }) => !PAGE_SEP_RE.test(m[0]) && PAGE_WORD_NEXT_RE.test(text.slice(end)) && !features.some((f) => overlaps(f, { start, end })))
     .map(({ start, end, m }) => ({ start, end, name: `${cap(m[0])} page`, page: true }));
@@ -547,25 +803,64 @@ function detectFeatures(text: string, clause: Piece, isContent = false): Raw[] {
 
 function stripDeadlineLead(q: string): string {
   return q
-    .replace(/^(?:go[\s-]live|be\s+live|live|launch(?:ed)?|ready|done|delivered|completed|finished|deadline(?:\s+is)?|due|needed|need\s+it|want\s+it|wanted)\s+/i, '')
+    .replace(new RegExp(`^(?:${DONE_WORDS})\\s+`, 'i'), '')
     .trim();
+}
+
+/** The go-live date a quote states, without the words around it: "first version in 6 weeks" -> "6 weeks". Null when it has none. */
+export function goLiveText(quote: string): string | null {
+  const { text } = fixTypos(quote);
+  const found = splitSentences(text).flatMap((s) => splitClauses(text, s)).flatMap((c) => detectDates(text, c)).filter((r) => r.kind === 'deadline');
+  const best = found.find((r) => r.strong) ?? found[0];
+  return best ? stripDeadlineLead(text.slice(best.start, best.end)).replace(/^(?:on\s+or\s+before|latest\s+by|by|before|on|until|till|in|within)\s+(?:the\s+)?/i, '') : null;
+}
+
+/** True when a date quote says when the site must be ready ("live by 1 June"), not only names a date. */
+export function isGoLive(quote: string): boolean {
+  const { text } = fixTypos(quote);
+  return splitSentences(text).some((s) => splitClauses(text, s).some((c) => detectDates(text, c).some((r) => r.kind === 'deadline' && r.strong)));
+}
+
+/** True when a date quote is about an event ("Opening on 20 January"), not about when the site must be ready. */
+export function isEventDate(quote: string): boolean {
+  const { text } = fixTypos(quote);
+  const found = detectDates(text, { text, start: 0, end: text.length });
+  return found.some((r) => r.kind === 'event') && !found.some((r) => r.kind === 'deadline' && r.strong);
+}
+
+/** "World Environment Day is 5 June", "the meeting is on 30 March": the day of something, unless it is the site or the deadline. */
+function happensOn(text: string, clause: Piece, dateStart: number): { start: number; end: number } | undefined {
+  const m = /(?<![\p{L}])((?:[\p{L}'’-]+\s+){1,5})(is|falls|comes)\s+(?:on\s+)?(?:the\s+)?$/iu.exec(text.slice(clause.start, dateStart));
+  if (!m || /(?<![\p{L}])(?:deadline|date|launch|it|site|website|app|live|delivery|target|timeline|budget|we|that|this)(?![\p{L}])/iu.test(m[1])) return undefined;
+  const start = clause.start + m.index + m[1].length;
+  return { start, end: start + m[2].length };
 }
 
 function detectDates(text: string, clause: Piece): Raw[] {
   const out: Raw[] = [];
+  const sends = CLIENT_SENDS_RE.test(clause.text);
   for (const { start, end } of matchesIn(text, clause, DATE_RE)) {
     const before = text.slice(clause.start, start);
     const prefix = DEADLINE_PREFIX_RE.exec(before);
     const qStart = prefix ? start - prefix[0].length : start;
     const lead = prefix?.[0].trim().toLowerCase() ?? '';
+    // "i'll send the photos by monday", but "should be up by 20 Jan so we can send it"
+    if (sends && !new RegExp(`^(?:${DONE_WORDS})(?![\\p{L}])`, 'iu').test(lead)) continue;
     const dateText = text.slice(start, end).replace(/^(?:by|before|until|till|on|in)\s+/i, '');
-    const eventMatch = matchesIn(text, clause, EVENT_RE).find((e) => e.end <= start);
-    const isDeadlineLead = /live|launch|ready|done|deliver|complet|finish|deadline|due|need|want|by|before|until|till/.test(lead);
+    const eventMatch = matchesIn(text, clause, EVENT_RE).find((e) => e.end <= start) ?? matchesIn(text, clause, HAPPENS_RE).find((e) => e.end <= start && wordCount(text.slice(e.end, start)) <= 2) ?? happensOn(text, clause, start);
+    const isDeadlineLead = /\bup\b|online|live|launch|ready|done|deliver|complet|finish|deadline|due|need|want|by|before|until|till/.test(lead);
     if (eventMatch && !isDeadlineLead) {
       const gap = text.slice(eventMatch.end, qStart);
       const evStart = wordCount(gap) <= 2 ? eventMatch.start : qStart;
-      const eventName = text.slice(eventMatch.start, eventMatch.end).toLowerCase();
-      out.push({ kind: 'event', decision: 4, start: evStart, end, clause, statement: cap(`${eventName} on ${dateText}`) });
+      const word = text.slice(eventMatch.start, eventMatch.end).toLowerCase();
+      const verb = /^(?:is|falls|comes)$/.test(word) || new RegExp(`^(?:${HAPPENS_RE.source})$`, 'iu').test(word);
+      const eventName = verb ? 'event' : word;
+      if (verb) {
+        // "new batch starts 10 feb": up to 3 words before the verb say what happens
+        const subject = /(?<![\p{L}\p{N}])(?:(?!(?:coz|because|since|as|so|and|but)\s)[\p{L}'’-]+\s+){0,5}$/iu.exec(text.slice(clause.start, eventMatch.start))![0];
+        const from = eventMatch.start - subject.length;
+        out.push({ kind: 'event', decision: 4, start: from, end, clause, statement: cap(text.slice(from, end)) });
+      } else out.push({ kind: 'event', decision: 4, start: evStart, end, clause, statement: cap(`${eventName} on ${dateText}`) });
       out.push({
         kind: 'event', decision: 4, start, end, clause,
         statement: `Go-live date not stated (the ${eventName} is on ${dateText})`,
@@ -580,9 +875,29 @@ function detectDates(text: string, clause: Piece): Raw[] {
     // "Launch on 1 Jan for our shop opening": the event behind the date is part of the quote
     const forEvent = DEADLINE_FOR_EVENT_RE.exec(text.slice(end, clause.end));
     const qEnd = forEvent && new RegExp(`(?:${EVENT_RE.source})$`, 'iu').test(forEvent[0]) ? end + forEvent[0].length : end;
-    out.push({ kind: 'deadline', decision: 4, start: qStart, end: qEnd, clause, statement: '' });
+    out.push({ kind: 'deadline', decision: 4, start: qStart, end: qEnd, clause, statement: '', strong: isDeadlineLead });
   }
   return out;
+}
+
+/**
+ * One go-live date per message: with "live by 1 June" stated, "World Environment Day is 5 June" is the event
+ * behind it, and the go-live date is no longer an open question.
+ */
+function keepGoLive(raws: Raw[], text: string): void {
+  const deadlines = raws.filter((r) => r.kind === 'deadline');
+  if (!deadlines.length) return;
+  const strong = deadlines.some((r) => r.strong);
+  for (let i = raws.length - 1; i >= 0; i--) {
+    const r = raws[i];
+    if (r.kind === 'event' && r.fixed) raws.splice(i, 1);
+    else if (strong && r.kind === 'deadline' && !r.strong) {
+      const whole = wordCount(r.clause.text) <= 8 && r.clause.end > r.clause.start;
+      const start = whole ? r.clause.start : r.start;
+      const end = whole ? r.clause.end : r.end;
+      raws[i] = { ...r, kind: 'event', start, end, statement: cap(text.slice(start, end)) };
+    }
+  }
 }
 
 function detectBudget(text: string, clause: Piece, sentence: Piece): Raw[] {
@@ -591,9 +906,12 @@ function detectBudget(text: string, clause: Piece, sentence: Piece): Raw[] {
     const bw = BUDGET_WORD_RE.exec(before);
     // "under 10k", "up to ₹15,000", "max 20k": the limit word is part of the figure
     const limit = BUDGET_LIMIT_RE.exec(before);
-    const amountStart = limit ? clause.start + limit.index : start;
+    const between = /(?<![\p{L}])between\s+$/iu.exec(before);
+    const amountStart = between ? clause.start + between.index : limit ? clause.start + limit.index : start;
     const qStart = bw && wordCount(before.slice(bw.index)) <= 5 ? Math.min(clause.start + bw.index, amountStart) : amountStart;
-    const raw: Raw = { kind: 'budget', decision: 5, start: qStart, end, clause, statement: '' };
+    // "30 hazaar tak", "20k olage": "up to" comes after the figure
+    const upTo = /^\s+(?:tak|olage|andar|ke\s+andar)(?![\p{L}])/iu.exec(text.slice(end, clause.end));
+    const raw: Raw = { kind: 'budget', decision: 5, start: qStart, end: end + (upTo ? upTo[0].length : 0), clause, statement: '' };
     // "Budget 40-50k, flexible", "15k or more", "minimum 20k", "20k+": a soft word near the amount
     // (same sentence, before the next amount) keeps it open
     const rest = text.slice(end, sentence.end);
@@ -656,9 +974,9 @@ function detectClauseFacts(text: string, clause: Piece): Raw[] {
   for (const { start, end } of matchesIn(text, clause, SUPPORT_RE)) {
     out.push({ kind: 'support', decision: 12, start, end, clause, statement: cap(text.slice(start, end)) });
   }
-  for (const { start, end } of matchesIn(text, clause, DESIGN_RE)) {
-    const q = text.slice(start, end);
-    out.push({ kind: 'design', decision: 7, start, end, clause, statement: `Design: ${q}` });
+  // "exactly 60 products"
+  for (const { start, end } of matchesIn(text, clause, EXACT_COUNT_RE)) {
+    out.push({ kind: 'language', decision: 'other', start, end, clause, statement: cap(text.slice(start, end)), name: cap(text.slice(start, end)) });
   }
   for (const { start, end, m } of matchesIn(text, clause, LANG_RE)) {
     const names = m[0].split(/\s*,\s*|\s+and\s+|\s*&\s*/i).filter(Boolean);
@@ -682,6 +1000,9 @@ function resolve(raw: Raw, text: string, vague: VagueMatch[], wanted: Thing[]): 
   let question: string | undefined;
   let statement = raw.statement;
 
+  // what the business is, is a fact about the client: no vague words, hedges or negatives to check
+  if (raw.business) return { start, end, p: { id: '', label: 'Confirmed', decision: 1, statement, quote: text.slice(start, end), source: 'rule', business: true } };
+
   if (raw.fixed) {
     return {
       start, end,
@@ -701,13 +1022,13 @@ function resolve(raw: Raw, text: string, vague: VagueMatch[], wanted: Thing[]): 
     // "Login is not required."
     label = 'Excluded';
     end += negAfterLen;
-    statement = `No ${lowerFirst(raw.name ?? raw.statement)}`;
+    statement = `No ${lowerName(raw.name ?? raw.statement)}`;
   } else if (negAt !== null) {
     label = 'Excluded';
     start = negAt;
     const tail = /^\s+(?:needed|required|necessary)\b/i.exec(text.slice(end));
     if (tail) end += tail[0].length;
-    statement = `No ${lowerFirst(raw.name ?? raw.statement)}`;
+    statement = `No ${lowerName(raw.name ?? raw.statement)}`;
     // "No blog for now, we will add it later"
     const later = raw.kind === 'feature' ? laterTail(text, end) : null;
     if (later !== null) {
@@ -734,6 +1055,8 @@ function resolve(raw: Raw, text: string, vague: VagueMatch[], wanted: Thing[]): 
         grew = false;
         for (const h of hedges) {
           if (h.start >= start && h.end <= end) continue;
+          // "enquiry form and maybe a 3d viewer": the "maybe" is about what comes after it
+          if (h.start >= end && /^(?:maybe|perhaps|might|optional)$/i.test(text.slice(h.start, h.end)) && /^\s+(?!later|if\s|please|also|too)[\p{L}\d]/iu.test(text.slice(h.end, raw.clause.end))) continue;
           const gap = h.end <= start ? text.slice(h.end, start) : text.slice(end, h.start);
           if (h.end <= start || h.start >= end) {
             if (wordCount(gap) <= 2) {
@@ -750,7 +1073,7 @@ function resolve(raw: Raw, text: string, vague: VagueMatch[], wanted: Thing[]): 
         const name = raw.name ?? raw.statement;
         statement = `${name} (client is unsure)`;
         reason = 'The client sounds unsure ("maybe", "later"). Ask whether it is part of this job.';
-        question = `Should ${lowerFirst(name)} be in the first version, or added later as a separate job?`;
+        question = raw.kind === 'feature' ? featureQuestion([name]) : `Should ${lowerFirst(name)} be in the first version, or added later as a separate job?`;
       }
     }
   }
@@ -762,16 +1085,30 @@ function resolve(raw: Raw, text: string, vague: VagueMatch[], wanted: Thing[]): 
   return { start, end, p: { id: '', label, decision: raw.decision, statement, quote, reason, question, source: 'rule' } };
 }
 
+/** The thing after "maybe" / "perhaps" in a quote: "and maybe a 3d room viewer" -> "3d room viewer". */
+export function unsureName(quote: string): string | null {
+  const { text } = fixTypos(quote);
+  const m = /(?<![\p{L}])(?:maybe|perhaps|possibly)(?![\p{L}])/iu.exec(text);
+  return m ? (unsureThing(text, m.index + m[0].length, { text, start: 0, end: text.length })?.name ?? null) : null;
+}
+
+/** What an unsure word is about, when it is not a feature the rules know: "maybe a loyalty card" -> "loyalty card". */
+function unsureThing(text: string, from: number, sentence: Piece): { name: string; end: number } | null {
+  const m = /^\s+(?:(?:also|even|add|have|include|with)\s+)*(?:an?\s+|the\s+|some\s+)?(\d?(?!(?:we|i|you|it|that|this|they|can|will|later|after|in|by|next|on|at|if|not|even|more|less|around|about)(?![\p{L}]))[\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,3})(?=\s*(?:$|[.,;!?)\n]))/iu.exec(text.slice(from, sentence.end));
+  return m ? { name: m[1], end: from + m[0].length } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Main
 
 export function runRules(clientText: string): RuleResult {
-  const text = clientText;
+  const { text, toOriginal } = fixTypos(clientText);
   const ignored: string[] = [];
   const raws: Raw[] = [];
   const sentences = splitSentences(text).filter((s) => {
     if (INJECTION_RE.test(s.text)) {
-      ignored.push(s.text);
+      const at = toOriginal(s.start, s.end);
+      ignored.push(clientText.slice(at.start, at.end));
       return false;
     }
     return true;
@@ -781,6 +1118,10 @@ export function runRules(clientText: string): RuleResult {
     const refs = matchesIn(text, s, DESIGN_REF_RE).map(({ start, end }) => ({ start, end, clause: s }));
     const only = COLOURS_ONLY_RE.exec(s.text);
     const at = only ? s.start + only[0].indexOf(only[1]) : 0;
+    // "black and neon green, same style as playo": two or more colours that open the sentence
+    const first = splitClauses(text, s)[0];
+    const opening = !only && first && first.end < s.end ? COLOURS_ONLY_RE.exec(first.text) : null;
+    if (opening && /\sand\s|&/.test(opening[1])) refs.push({ start: first.start + opening[0].indexOf(opening[1]), end: first.start + opening[0].indexOf(opening[1]) + opening[1].length, clause: s });
     return only ? [...refs, { start: at, end: at + only[1].length, clause: s }] : refs;
   });
   const inDesignRef = (r: { start: number; end: number }) => designRefs.some((d) => overlaps(d, r));
@@ -799,6 +1140,10 @@ export function runRules(clientText: string): RuleResult {
 
   for (const sentence of sentences) {
     const clauses = splitClauses(text, sentence);
+    // in the whole sentence: "Colours: green and earthy brown"
+    for (const { start, end } of matchesIn(text, sentence, DESIGN_RE)) {
+      raws.push({ kind: 'design', decision: 7, start, end, clause: sentence, statement: `Design: ${text.slice(start, end).replace(/^(?:brand\s+)?colou?rs?\s*[:-]\s*/i, '')}` });
+    }
     const contentSentence = clauses.some((c) => CONTENT_RE.test(c.text));
     if (!contentSentence) raws.push(...detectPages(text, sentence));
     for (const clause of clauses) {
@@ -809,6 +1154,14 @@ export function runRules(clientText: string): RuleResult {
       raws.push(...detectBudget(text, clause, sentence));
       raws.push(...detectClauseFacts(text, clause));
     }
+  }
+
+  keepGoLive(raws, text);
+  for (const s of sentences) {
+    const b = raws.some((r) => r.business) ? null : findBusiness(text, s);
+    // "website for my clothing business" already says it
+    if (!b || raws.some((r) => r.kind === 'project' && r.statement !== r.name && overlaps(r, b))) continue;
+    raws.push({ kind: 'project', decision: 1, ...b, clause: { ...b, text: text.slice(b.start, b.end) }, business: true, statement: `Business: ${tidyBusiness(text.slice(b.start, b.end))}` });
   }
 
   for (let i = raws.length - 1; i >= 0; i--) {
@@ -823,8 +1176,19 @@ export function runRules(clientText: string): RuleResult {
   }
   for (const d of designRefs) {
     const q = text.slice(d.start, d.end);
-    const statement = /^like\s/i.test(q) ? `Design reference: ${q.replace(/^like\s+/i, '')}` : `Design: ${cap(q)}`;
-    raws.push({ kind: 'design', decision: 7, start: d.start, end: d.end, clause: d.clause, statement });
+    const statement = /^(?:like|references?)(?![\p{L}])/iu.test(q) ? `Design reference: ${q.replace(/^(?:like|references?(?:\s+(?:site|website))?(?:\s+is)?)\s*[-–:]?\s*/i, '')}` : `Design: ${cap(q)}`;
+    raws.push({ kind: 'design', decision: 7, start: d.start, end: d.end, clause: d.clause, statement: statement.replace(/^Design: Design\s+/, 'Design: ') });
+  }
+
+  // "pages: home, catalogue, contact": the catalogue is a page there, not what is being built
+  for (let i = raws.length - 1; i >= 0; i--) {
+    const r = raws[i];
+    if (r.kind === 'project' && !r.business && raws.some((l) => l.kind === 'pages' && /^Pages: .+,/.test(l.statement) && l.start <= r.start && r.end <= l.end)) raws.splice(i, 1);
+  }
+
+  // a one-page site: the gallery is a part of that page, not another page
+  if (raws.some((r) => r.kind === 'pages' && r.statement === 'Single page')) {
+    for (let i = raws.length - 1; i >= 0; i--) if (raws[i].kind === 'pages' && /^Pages: [^,]+$/.test(raws[i].statement)) raws.splice(i, 1);
   }
 
   // "Home, About, Gallery, Contact" is a list of pages: the gallery there is a page, not a separate feature
@@ -848,6 +1212,12 @@ export function runRules(clientText: string): RuleResult {
       raw: { kind: 'feature', decision, start: d.start, end: d.end, statement: '', clause: { text: '', start: 0, end: 0 } },
       p: { id: '', label: 'Excluded', decision, statement: dropStatement(d), quote: text.slice(d.start, d.end), source: 'rule', drop: true },
     });
+  }
+
+  // "blog not required": the feature is out; the page of the same name is not a second point
+  for (let i = resolved.length - 1; i >= 0; i--) {
+    const r = resolved[i];
+    if (r.p.label === 'Excluded' && r.p.decision === 2 && resolved.some((o) => o.p.label === 'Excluded' && o.p.decision === 3 && o.p.quote === r.p.quote)) resolved.splice(i, 1);
   }
 
   // a range with a stated maximum ("around 20-25k, can stretch to 30k") is one budget point
@@ -906,7 +1276,7 @@ export function runRules(clientText: string): RuleResult {
 
   // two options for what is being built ("a website or an app"): the client has not decided
   for (const r of resolved) {
-    if (r.p.label !== 'Confirmed' || r.raw.kind !== 'project') continue;
+    if (r.p.label !== 'Confirmed' || r.raw.business || r.raw.kind !== 'project') continue;
     const options = matchesIn(text, r.raw.clause, PROJECT_RE);
     const pair = options.findIndex((o, i) => i > 0 && /(?<![\p{L}])or(?![\p{L}])/iu.test(text.slice(options[i - 1].end, o.start)));
     if (pair < 1) continue;
@@ -925,14 +1295,14 @@ export function runRules(clientText: string): RuleResult {
   // website") when a short clause, or the part of it between "and"s, states exactly one feature or the
   // project and nothing else
   for (const r of resolved) {
-    if (r.p.label !== 'Confirmed' || (r.raw.kind !== 'feature' && r.raw.kind !== 'project')) continue;
+    if (r.p.label !== 'Confirmed' || r.raw.business || (r.raw.kind !== 'feature' && r.raw.kind !== 'project')) continue;
     // a project with a stated purpose already has a good quote ("site for my bakery")
     if (r.raw.kind === 'project' && r.raw.statement !== r.raw.name) continue;
     const c = r.raw.clause;
     if (c.end <= c.start) continue;
     const candidates: { start: number; end: number }[] = [{ start: c.start, end: c.end }];
     // the part between "and" / "&" / "plus" that holds the point
-    const sep = /\s+(?:and|&|plus|as well as)\s+/gi;
+    const sep = /\s+(?:and|&|\+|plus|as well as)\s+/gi;
     let segStart = c.start;
     for (const m of [...c.text.matchAll(sep), null]) {
       const segEnd = m ? c.start + m.index : c.end;
@@ -940,7 +1310,7 @@ export function runRules(clientText: string): RuleResult {
       if (m) segStart = c.start + m.index + m[0].length;
     }
     for (const cand of candidates) {
-      const lead = /^(?:(?:and|also|but|so|then|plus|please)\s+)*(?:(?:we|i)\s+)?(?:(?:would\s+like|want|need|wish|plan)\s+(?:to\s+)?)?(?:(?:it\s+)?(?:should|must)\s+(?:have|include)\s+(?:a\s+|an\s+)?)?/i.exec(text.slice(cand.start, cand.end));
+      const lead = /^(?:(?:and|also|but|so|then|plus|please|now|actually|with\s+an?|with)\s+)*(?:(?:we|i)\s+)?(?:(?:am\s+|are\s+)?looking\s+(?:for|to\s+(?:get|build|have|make))\s+(?:an?\s+)?)?(?:(?:would\s+like|want|need|wish|plan)\s+(?:to\s+)?)?(?:(?:it\s+)?(?:should|must)\s+(?:have|include)\s+(?:a\s+|an\s+)?)?/i.exec(text.slice(cand.start, cand.end));
       const start = cand.start + (lead ? lead[0].length : 0);
       if (start > r.start) continue;
       const span = { start, end: cand.end };
@@ -984,6 +1354,22 @@ export function runRules(clientText: string): RuleResult {
     }
   }
 
+  // "also perhaps a tournament page": unsure, like "maybe"
+  for (const s of sentences) {
+    for (const h of matchesIn(text, s, PERHAPS_RE)) {
+      const thing = unsureThing(text, h.end, s);
+      if (!thing || resolved.some((r) => r.p.label === 'Unclear' && overlaps(r, { start: h.start, end: thing.end }))) continue;
+      resolved.push({
+        start: h.start, end: thing.end,
+        raw: { kind: 'feature', decision: 3, start: h.start, end: thing.end, statement: '', clause: { text: '', start: 0, end: 0 } },
+        p: {
+          id: '', label: 'Unclear', decision: 3, source: 'rule', quote: text.slice(h.start, thing.end), statement: `${cap(thing.name)} (client is unsure)`,
+          reason: 'The client sounds unsure ("perhaps"). Ask whether it is part of this job.', question: featureQuestion([thing.name]),
+        },
+      });
+    }
+  }
+
   // vague words: always added as Unclear unless already inside a point's quote
   for (const v of vagueAll) {
     if (resolved.some((r) => r.start <= v.start && v.end <= r.end && r.p.label !== 'Confirmed')) continue;
@@ -992,6 +1378,20 @@ export function runRules(clientText: string): RuleResult {
     if (next) {
       next.start = v.start;
       next.p.quote = text.slice(next.start, next.end);
+      continue;
+    }
+    // "maybe a loyalty card": the open question is about the loyalty card
+    const maybe = v.phrase === 'maybe' ? unsureThing(text, v.end, sentences.find((s) => s.start <= v.start && v.end <= s.end)!) : null;
+    if (maybe) {
+      const quote = text.slice(v.start, maybe.end);
+      resolved.push({
+        start: v.start, end: maybe.end,
+        raw: { kind: 'feature', decision: 3, start: v.start, end: maybe.end, statement: '', clause: { text: '', start: 0, end: 0 } },
+        p: {
+          id: '', label: 'Unclear', decision: 3, source: 'rule', quote, statement: `${cap(maybe.name)} (client is unsure)`,
+          reason: 'The client sounds unsure ("maybe", "later"). Ask whether it is part of this job.', question: featureQuestion([maybe.name]),
+        },
+      });
       continue;
     }
     const decision = vagueDecision(v);
@@ -1010,6 +1410,15 @@ export function runRules(clientText: string): RuleResult {
   }
 
   resolved.sort((a, b) => a.start - b.start || a.end - b.end);
-  const points = resolved.map((r, i) => ({ ...r.p, id: `r${i + 1}` }));
+  const points = resolved.map((r, i) => ({ ...r.p, quote: original(r), id: `r${i + 1}` }));
   return { points, ignored };
+
+  /** The quote as the client typed it, when the rules read a copy with the spelling corrected. */
+  function original(r: { p: Point; start: number; end: number }): string {
+    if (text === clientText) return r.p.quote;
+    const at = text.slice(r.start, r.end) === r.p.quote ? r.start : text.indexOf(r.p.quote);
+    if (at < 0) return r.p.quote;
+    const span = toOriginal(at, at + r.p.quote.length);
+    return clientText.slice(span.start, span.end);
+  }
 }

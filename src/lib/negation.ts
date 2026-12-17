@@ -5,11 +5,21 @@ const NEGATION_WORDS = new Set([
   'cant', 'cannot', 'wont', 'shouldnt', 'doesnt', 'didnt', 'isnt', 'arent', 'neednt', 'wouldnt', 'mustnt',
   // Hindi / Marathi / Kannada. Not "na" ("add a blog na" is a tag), "nai" ("nai website" is "new
   // website") or "mat" ("yoga mat"): those only count in the phrases of NEGATION_AFTER_RE below.
-  'nahi', 'nahin', 'nako', 'nakko', 'beda', 'bedi', 'illa', 'bekilla', 'bekagilla',
+  'hata', 'nahi', 'nahin', 'nako', 'nakko', 'beda', 'bedi', 'illa', 'bekilla', 'bekagilla',
 ]);
+
+/** The same in Hindi / Marathi, Kannada, Tamil, Telugu, Malayalam, Bengali and Gujarati script; they come after the thing. */
+const NATIVE_NEGATION_RE =
+  /(?<![\p{L}\p{M}])(?:नहीं|नही|मत|बिना|नको|न|ना|ಬೇಡ|ಬೇಡಿ|ಇಲ್ಲ|ಬೇಕಿಲ್ಲ|ಬೇಕಾಗಿಲ್ಲ|வேண்டாம்|இல்லை|వద్దు|లేదు|അല്ല|വേണ്ട|ഇല്ല|না|নেই|নয়|નહીં|નથી)(?![\p{L}\p{M}])/u;
+/** True when the text has a letter that is not Latin: Hindi, Kannada, Tamil... The rules cannot read it; the AI can. */
+export const hasNativeScript = (text: string) => /(?!\p{Script=Latin})\p{L}/u.test(text);
+
+/** The words to look for features in: the quote, or the AI's English line when the quote is in another script. */
+export const readable = (p: { quote: string; statement: string }) => (hasNativeScript(p.quote) ? p.statement : p.quote);
 
 /** True when a single word is a negation word (no, not, don't, dont, without, never, shouldn't...). */
 export function isNegationWord(word: string): boolean {
+  if (NATIVE_NEGATION_RE.test(word)) return true;
   const w = word
     .toLowerCase()
     .replace(/[‘’ʼ`]/g, "'")
@@ -19,11 +29,11 @@ export function isNegationWord(word: string): boolean {
   return NEGATION_WORDS.has(w.replace(/'/g, ''));
 }
 
-const CLAUSE_BREAK = /[.!?;:,\n()]/;
+const CLAUSE_BREAK = /[.!?;:,।॥\n()]/;
 
 /** "is not needed", "are not required", "isn't needed" right after a thing. */
 const NEGATION_AFTER_RE =
-  /^\s*(?:(?:is|are|was|were|will\s+be|would\s+be)\s+(?:not|never)|(?:is|are|was|were)n['‘’ʼ]?t|won['‘’ʼ]?t\s+be|not)\s+(?:needed|required|necessary|wanted)(?![\p{L}])/iu;
+  /^\s*(?:(?:also|too|really|actually|feature|option|part|section|thing|page)\s+)*(?:(?:is|are|was|were|will\s+be|would\s+be)\s+(?:not|never)|(?:is|are|was|were)n['‘’ʼ]?t|won['‘’ʼ]?t\s+be|not)\s+(?:needed|required|necessary|wanted)(?![\p{L}])/iu;
 
 /**
  * Hindi / Marathi / Kannada negation after the thing: "Login wala kuch nahi chahiye", "login mat
@@ -31,16 +41,21 @@ const NEGATION_AFTER_RE =
  * words ("wala", "kuch", "option"...) may come between the thing and the negation.
  */
 const INDIC_NEGATION_AFTER_RE = new RegExp(
-  '^\\s*(?:(?:wala|wali|wale|vala|vali|vale|ka|ki|ke|bhi|koi|kuch|kuchh|option|options|feature|features|system|facility|ge|u|ondu|enu|yenu)\\s+){0,3}' +
+  '^\\s*(?:(?:wala|wali|wale|vala|vali|vale|ka|ki|ke|bhi|koi|kuch|kuchh|option|options|feature|features|system|facility|abhi|zaroo?rat|zarurat|jaroo?rat|jarurat|need|ge|u|ondu|enu|yenu)\\s+){0,3}' +
     '(?:(?:nahi|nahin|nai|na)\\s+(?:chahiye|chaiye|chahie|chahte|hona|hoga|rakhna|rakho|dena|do)|nahi|nahin' +
     '|mat\\s+(?:rakho|rakhna|rakhiye|dalo|dalna|daliye|karo|karna|kariye|banao|banana|do|dena|chahiye)' +
-    '|nako|nakko|beda|bedi|beku\\s+illa|bekilla|bekagilla|illa)' +
+    '|nako|nakko|beda|bedi|beku\\s+illa|bekilla|bekagilla|illa' +
+    // "payment hata do", "gallery rehne do": take it out, leave it
+    '|(?:ko\\s+)?(?:hata|nikal|chhod|chod)\\s*(?:do|dena|dijiye|den)|rehne\\s*(?:do|dena))' +
     '(?:\\s+(?:chahiye|chaiye|hai|he|hoga|ri|guru|re|bhai|yaar))*(?![\\p{L}])',
   'iu',
 );
 
 /** When the text right after a thing says it is not needed, returns the length of that phrase. */
 export function negationAfter(textAfter: string): number | null {
+  const native = /^(?:\s+[\p{L}\p{M}]+){1,3}/u.exec(textAfter);
+  const hit = native && hasNativeScript(native[0]) ? NATIVE_NEGATION_RE.exec(native[0]) : null;
+  if (hit) return hit.index + hit[0].length;
   const m = NEGATION_AFTER_RE.exec(textAfter) ?? INDIC_NEGATION_AFTER_RE.exec(textAfter);
   return m ? m[0].length : null;
 }

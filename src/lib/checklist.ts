@@ -75,7 +75,7 @@ const w = (alts: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts})(?![\\p{L}
  * ("home bakery", "before ordering") only count with the context that makes them about the decision.
  */
 export const COVERAGE: Record<number, RegExp[]> = {
-  1: [w('website|web site|site|app|apps|web app|mobile app|(?:mobile|web|android|ios)\\s+application|application(?!\\s+form)|landing page|(?:single|one)[\\s-]page|event page|portfolio|catalogue|catalog|(?:online|e-?commerce|web)\\s+(?:store|shop)')],
+  1: [w('website|web site|web ?page|site|app|apps|web app|mobile app|(?:mobile|web|android|ios)\\s+application|application(?!\\s+form)|landing page|(?:single|one)[\\s-]page|event page|portfolio|catalogue|catalog|(?:online|e-?commerce|web)\\s+(?:store|shop)')],
   2: [w('pages?|screens?|home ?page|about (?:us|page)|contact (?:us|page)|gallery|menu')],
   3: [
     w('forms?|booking|bookings|book|payments?|pay|login|log in|sign in|accounts?|cart|checkout|orders?|ordering|gallery|blog|chat|map|enquiry|enquiries|inquiry|whatsapp|tracking|admin'),
@@ -98,7 +98,7 @@ export const COVERAGE: Record<number, RegExp[]> = {
   9: [w('revisions?|changes|rounds?|edits|corrections')],
   // "final design", "launch date" and "go live by" are about design or deadline, not what counts as done
   10: [w('handover|hand over|handed over|(?:is|be|considered|counts? as|call it)\\s+(?:done|complete|finished)|done when|finished when|acceptance|testing period|review period')],
-  11: [w('domain|hosting|server|website address'), /\w\.(?:com|in|org|net)\b/i],
+  11: [w('domain|hosting|server|website address'), /(?<!(?:like|similar\s+to|reference)\s+(?:the\s+)?[\w.-]*)\w\.(?:com|in|org|net)\b/i],
   12: [
     w('maintenance|maintain|after launch|post[\\s-]launch|technical support|website support|ongoing support|(?:monthly|regular|yearly|annual)\\s+(?:support|updates|maintenance)'),
     w('(?:update|updates|updating)\\s+(?:the\\s+|our\\s+|my\\s+)?(?:site|website|app|products?|content|prices|menu)|(?:keep|keeps)\\s+(?:it|the\\s+site|the\\s+website)\\s+updated'),

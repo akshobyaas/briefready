@@ -5,6 +5,7 @@
  */
 
 import { CHECKLIST } from './checklist';
+import { isGoLive } from './ruleEngine';
 import type { FinishLine } from './finishLines';
 import type { SentQuestion } from './reply';
 import type { Analysis, DecisionRef, Point } from './types';
@@ -45,7 +46,7 @@ export interface Brief {
   questions: BriefItem[];
 }
 
-const PREFIX_RE = /^(?:budget|deadline|pages|design|domain|languages):\s*/i;
+const PREFIX_RE = /^(?:budget|deadline|pages|design reference|design|domain|languages):\s*/i;
 // AI statements are sentences that often repeat the field name: "Deadline is in 2 weeks."
 const SUBJECT_RE = /^(?:the\s+)?(?:project\s+|launch\s+|go-live\s+)?(?:budget|deadline|launch date|go-live date)\s+(?:is|will be)\s+/i;
 
@@ -69,6 +70,33 @@ function uniq(values: string[]): string[] {
   });
 }
 
+/** "Site" + "Business: a small cafe called Bean There" -> "Site for a small cafe called Bean There". */
+function projectLine(points: Point[]): string {
+  const built = uniq(points.filter((p) => !p.business).map(fieldText));
+  const business = points.filter((p) => p.business && !built.some((b) => saysBusiness(b, p))).map((p) => fieldText(p).replace(/^Business:\s*/i, ''));
+  if (!built.length || !business.length) return [...built, ...business.map(upperFirst)].join('; ');
+  const [first, ...rest] = built;
+  // "Website with course fees" + the business: "Website for a driving school with course fees"
+  const extra = /\s+with\s/i.exec(first);
+  if (extra && !/\sfor\s/i.test(first)) return [`${first.slice(0, extra.index)} for ${business[0]}${first.slice(extra.index)}`, ...rest].join('; ');
+  return [/(?<![\p{L}])for(?![\p{L}])/iu.test(first) ? `${first} (${business[0]})` : `${first} for ${business[0]}`, ...rest].join('; ');
+}
+
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** True when the project line already names the business: most of its words are in it. */
+function saysBusiness(line: string, p: Point): boolean {
+  const words = p.quote.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? [];
+  const has = new Set(line.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? []);
+  return words.filter((w) => has.has(w)).length >= words.length * 0.6;
+}
+
+/** "4 pages" first, then the pages that were named. */
+const countFirst = (points: Point[]) => [...points].sort((a, b) => Number(/\d/.test(b.statement)) - Number(/\d/.test(a.statement)));
+
+/** The go-live date first, then the event behind it. */
+const goLiveFirst = (points: Point[]) => [...points].sort((a, b) => Number(isGoLive(b.quote)) - Number(isGoLive(a.quote)));
+
 function deliverablesFrom(confirmed: Point[]): BriefItem[] {
   const items: { text: string; pointIds: string[] }[] = [];
   const add = (text: string, p: Point) => {
@@ -76,7 +104,7 @@ function deliverablesFrom(confirmed: Point[]): BriefItem[] {
     if (existing) existing.pointIds.push(p.id);
     else items.push({ text, pointIds: [p.id] });
   };
-  for (const p of confirmed.filter((x) => x.decision === 1)) add(fieldText(p), p);
+  for (const p of confirmed.filter((x) => x.decision === 1 && !x.business)) add(fieldText(p), p);
 
   const pagePoints = confirmed.filter((x) => x.decision === 2);
   const named = pagePoints.filter((p) => /^pages:/i.test(p.statement));
@@ -103,7 +131,7 @@ export function buildBrief(analysis: Analysis): Brief {
       key: `f${item.id}`,
       decision: item.id,
       label: item.short,
-      value: uniq(mine.map(fieldText)).join('; '),
+      value: item.id === 1 ? projectLine(mine) : uniq(item.id === 4 ? goLiveFirst(mine).map(fieldText) : item.id === 2 ? countFirst(mine).map(fieldText) : mine.map(fieldText)).join('; '),
       pointIds: mine.map((p) => p.id),
     };
   });

@@ -22,6 +22,8 @@ export interface Point {
   warning?: boolean;
   /** Rule Excluded point: the client took this out ("skip the gallery for now, we will add it later"). */
   drop?: boolean;
+  /** Decision 1: what the client's business is ("a small cafe called Bean There"), not what is being built. */
+  business?: boolean;
   /** Which message the quote comes from: 0 (or absent) for the original request, 1-5 for client replies. */
   msg?: number;
   /** Client replies only: the number of the sent question this point answers (numbered replies). */

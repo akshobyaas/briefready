@@ -24,7 +24,7 @@ function negatedBefore(norm: string, at: number): boolean {
   const words = before.split(' ');
   for (let k = 0; k < 3 && k < words.length; k++) {
     const word = words[words.length - 1 - k];
-    if (/[.!?;:,]$/.test(word)) return false;
+    if (/[.!?;:,।॥]$/.test(word)) return false;
     if (isNegationWord(word)) return true;
   }
   return false;
@@ -46,7 +46,7 @@ export function verifyPoints(points: Point[], clientText: string): EvidenceResul
       let negated = false;
       for (let i = at; i >= 0; i = indexOfQuote(norm, q, i + 1)) {
         // "no login" before it, or "login is not needed" after it
-        if (negatedBefore(norm, i) || negationAfter(norm.slice(i + q.length)) !== null) {
+        if (negatedBefore(norm, i) || (!/[.!?।॥]$/.test(q) && negationAfter(norm.slice(i + q.length)) !== null)) {
           negated = true;
           break;
         }

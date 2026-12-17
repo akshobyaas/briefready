@@ -83,22 +83,27 @@ describe.each([
     expect(r.brief.notIncluded.map((d) => d.text)).toContain('Gallery: later phase');
     // the other features stay
     expect(r.brief.fields.find((f) => f.decision === 3)!.value).toMatch(/trial class/i);
-    expect(r.brief.deliverables.map((d) => d.text).join('|')).toMatch(/home.*contact/i);
   });
 
-  it('confirms budget, pages, design, approval and revisions', () => {
+  // the gallery was one of the 4 pages: the count is asked again, never left contradicting the list
+  it('asks about the pages that are left', () => {
+    expect(r.status(2)).toBe('unclear');
+    expect(r.view.analysis.questions.find((q) => q.decision === 2)!.text).toBe('So 3 pages: home, classes, contact?');
+  });
+
+  it('confirms budget, design, approval and revisions', () => {
     expect(confirmed(r.points, 5).map((p) => p.quote).join()).toMatch(/25k/);
-    for (const d of [2, 5, 7, 8, 9]) expect([d, r.status(d)]).toEqual([d, 'settled']);
+    for (const d of [5, 7, 8, 9]) expect([d, r.status(d)]).toEqual([d, 'settled']);
     expect(confirmed(r.points, 9).map((p) => p.quote).join()).toMatch(/2|two/i);
     expect(confirmed(r.points, 7).filter((p) => p.msg === 1)).toHaveLength(1);
     expect(confirmed(r.points, 1).every((p) => p.msg === 0)).toBe(true);
     expect(confirmed(r.points, 11)).toEqual([]);
   });
 
-  it('has no open "later" or "everything" point or question, and is ready to quote', () => {
-    expect(r.points.filter((p) => p.label === 'Unclear')).toEqual([]);
+  it('has no open "later" or "everything" point or question; only the pages are open', () => {
+    expect(r.points.filter((p) => p.label === 'Unclear').map((p) => p.decision)).toEqual([2]);
     expect(r.view.analysis.questions.filter((q) => /later|everything|gallery/i.test(q.text))).toEqual([]);
-    expect(r.view.analysis.ready).toBe(true);
+    expect(r.view.analysis.ready).toBe(false);
   });
 });
 

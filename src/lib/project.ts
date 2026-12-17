@@ -12,8 +12,10 @@
  */
 
 import { buildQuestions, computeDecisions } from './analyze';
+import { cutFeature, dropsPage, nameWords, sameFeature } from './sameThing';
 import { withoutNames } from './drops';
-import { excludedPageNames, featureKeys, parseAmounts, runRules, settlesPages } from './ruleEngine';
+import { excludedPageNames, featureKeys, goLiveText, isEventDate, pageNames, parseAmounts, runRules, settlesPages } from './ruleEngine';
+import { hasNativeScript, readable } from './negation';
 import { normalize } from './normalize';
 import type { SentQuestion } from './reply';
 import type { Analysis, Notice, Point } from './types';
@@ -95,14 +97,18 @@ export function valueKey(p: Point): string | null {
     }
     case 4: {
       // an event date ("Event on 25 Dec") is not a deadline
-      if (!/^deadline:/i.test(p.statement) && p.source === 'rule') return null;
-      const d = DATE_KEY_RE.exec(q);
+      if (!/^deadline:/i.test(p.statement) && (p.source === 'rule' || isEventDate(q))) return null;
+      const when = goLiveText(q) ?? q;
+      const d = DATE_KEY_RE.exec(when);
       if (d) {
         const day = Number(d[1] ?? d[4]);
         const mon = (d[2] ?? d[3]).slice(0, 3).toLowerCase();
         return `${day}-${mon}`;
       }
-      return normalize(q)
+      // "by 15th": the month is not stated
+      const only = /(?<![\p{L}\p{N}])(\d{1,2})(?:st|nd|rd|th)?[\s.!]*$/iu.exec(when);
+      if (only) return `${Number(only[1])}-?`;
+      return normalize(when)
         .replace(/^(?:(?:go[\s-]live|be live|live|launch(?:ed)?|ready|done|deadline(?: is)?|need it|want it|needed|due)\s+)?(?:(?:by|before|on|until|till|in|within)\s+)?/, '')
         .replace(/[.!,;]+$/, '');
     }
@@ -121,15 +127,26 @@ export function contradicts(a: Point, b: Point): boolean {
   if (a.label === 'Confirmed' && b.label === 'Confirmed') {
     const ka = valueKey(a);
     const kb = valueKey(b);
-    return ka !== null && kb !== null && ka !== kb;
+    return ka !== null && kb !== null && ka !== kb && !narrows(b, a) && !narrows(a, b);
   }
   // a feature wanted in one message and not wanted in another
   const flip = (a.label === 'Confirmed' && b.label === 'Excluded') || (a.label === 'Excluded' && b.label === 'Confirmed');
   if (flip && a.decision === 3) {
-    const ka = featureKeys(a.quote);
-    return featureKeys(b.quote).some((k) => ka.includes(k));
+    return a.label === 'Excluded' ? sameFeature(a, b) : sameFeature(b, a);
   }
   return false;
+}
+
+/** True when `b` says the same as `a`, only more exactly: "15 January" for "by 15th", "70k" for "60k to 80k". */
+export function narrows(b: Point, a: Point): boolean {
+  if (a.decision !== b.decision) return false;
+  const ka = valueKey(a);
+  const kb = valueKey(b);
+  if (!ka || !kb || ka === kb) return false;
+  if (a.decision === 4) return ka.endsWith('-?') && kb.startsWith(ka.slice(0, -1));
+  if (a.decision !== 5) return false;
+  const [low, high] = ka.split('-').map(Number);
+  return high > low && kb.split('-').map(Number).every((n) => n >= low && n <= high);
 }
 
 /** True when a later Confirmed / Excluded point `p` settles the earlier Unclear point `e`. */
@@ -140,20 +157,55 @@ export function settles(p: Point, e: Point, sent: SentQuestion[]): boolean {
     const q = sent[p.answer - 1];
     if (q?.pointId === e.id && q.decision === p.decision) return true;
   }
+  // "exactly 60 products" settles "around 60 products"
+  if (p.decision === 'other' && e.decision === 'other') {
+    const thing = /\d+\s+([\p{L}]+)/u;
+    const a = thing.exec(p.quote)?.[1].toLowerCase();
+    return !!a && a === thing.exec(e.quote)?.[1].toLowerCase();
+  }
+  // "cut the tournament stuff" settles "perhaps a tournament page", filed under Pages
+  if (p.label === 'Excluded' && p.decision === 3 && e.decision === 2) return sameFeature(p, e);
   if (typeof p.decision !== 'number' || p.decision !== e.decision) return false;
   // features are many: only the same feature is settled
   if (p.decision === 3) {
+    if (p.label === 'Excluded') return sameFeature(p, e);
     const ke = featureKeys(e.quote);
-    return featureKeys(p.quote).some((k) => ke.includes(k));
+    return featureKeys(p.quote).some((k) => ke.includes(k)) || sameFeature({ ...p, source: 'ai' }, e);
   }
   return true;
+}
+
+/**
+ * A bare word in a reply for something already confirmed: "site" when the website is confirmed, "booking" when
+ * customers can "book a table". It adds nothing, so it is not shown a second time.
+ */
+function repeats(p: Point, earlier: Point[]): boolean {
+  if (p.label !== 'Confirmed' || p.answer || p.business) return false;
+  const same = earlier.filter((e) => e.label === 'Confirmed' && e.decision === p.decision && !e.business);
+  if (p.decision === 1) return same.length > 0 && /^(?:new\s+)?(?:web\s*site|site|web\s+app|app|page)$/i.test(p.quote.trim());
+  // "6 weeks is fine" after "in 6 weeks"
+  if (p.decision === 4 || p.decision === 5 || p.decision === 9) {
+    const key = valueKey(p);
+    return key !== null && same.some((e) => valueKey(e) === key);
+  }
+  if (p.decision !== 3 || nameWords(p.quote).length > (p.source === 'ai' ? 2 : 1)) return false;
+  const keys = featureKeys(p.quote);
+  return keys.length > 0 && same.some((e) => keys.every((k) => featureKeys(e.quote).includes(k)));
+}
+
+/** True when the page list `p` has every page of the earlier point `e` ("menu" in "home, menu, contact"). */
+function coversPages(p: Point, e: Point): boolean {
+  if (p.decision !== 2 || e.decision !== 2) return false;
+  const names = pageNames(p.quote).map((n) => n.toLowerCase());
+  const old = pageNames(e.quote).map((n) => n.toLowerCase());
+  return old.length > 0 && names.length > 1 && old.every((n) => names.includes(n));
 }
 
 /** True when the Excluded point `e` takes out something the Confirmed point `p` names. */
 function takesOut(e: Point, p: Point): boolean {
   if (p.label !== 'Confirmed') return false;
   if (p.decision === 3) return contradicts(p, { ...e, decision: 3 });
-  return p.decision === 2 && withoutExcluded(p, e)[0]?.statement !== p.statement;
+  return p.decision === 2 && (withoutExcluded(p, e)[0]?.statement !== p.statement || pageNames(p.quote).some((n) => dropsPage(e, n)));
 }
 
 /**
@@ -162,24 +214,60 @@ function takesOut(e: Point, p: Point): boolean {
  */
 function withoutExcluded(p: Point, e: Point): Point[] {
   if (p.label !== 'Confirmed' || p.finish) return [p];
-  const keys = featureKeys(e.quote);
-  const named = (t: string) => featureKeys(t).some((k) => keys.includes(k));
+  const keys = featureKeys(readable(e));
+  const named = (t: string) => featureKeys(t).some((k) => keys.includes(k)) || sameFeature(e, { ...p, quote: t });
   const pages = excludedPageNames(e.quote);
   if (p.decision === 2) {
     if (settlesPages(p.quote)) return [{ ...p, statement: withoutNames(p.statement, pages) }];
     return excludedPageNames(p.quote).some((n) => pages.includes(n)) || (e.drop && named(p.quote)) ? [] : [p];
   }
-  if (p.decision === 3 && named(p.quote)) {
+  if (p.decision === 3 && named(readable(p))) {
     const rest = runRules(p.quote).points.filter((r) => r.label === 'Confirmed' && r.decision === 3 && !named(r.quote));
+    if (p.source === 'ai') {
+      // the AI often puts several features in one point: the others stay, in its own words
+      const left = cutFeature(p.statement, e);
+      if (left && left !== p.statement) return [{ ...p, statement: left }];
+      // its own words no longer name the dropped one, and the quote has more in it than that
+      if (left && (hasNativeScript(p.quote) || nameWords(p.quote).some((w) => !named(w) && !nameWords(e.quote).includes(w)))) return [p];
+    }
     return rest.map((r, i) => ({ ...p, id: `${p.id}-${i + 1}`, quote: r.quote, statement: r.statement }));
   }
   // an AI project line that also lists the dropped feature: the rules' own project line instead
   if (e.drop && p.decision === 1 && named(p.statement)) {
-    const own = runRules(p.quote).points.find((r) => r.label === 'Confirmed' && r.decision === 1 && !named(r.statement));
+    const facts = runRules(p.quote).points.filter((r) => r.label === 'Confirmed' && r.decision === 1 && !named(r.statement));
+    const own = facts.find((r) => !r.business);
+    const business = facts.find((r) => r.business);
+    if (own && business) return [{ ...p, statement: `${own.statement} for ${business.statement.replace(/^Business:\s*/, '')}` }];
     return [own ? { ...p, statement: own.statement, quote: own.quote } : { ...p, statement: withoutNames(p.statement, keys) }];
   }
   if (e.drop && p.decision === 'other' && named(p.quote) && featureKeys(p.quote).every((k) => keys.includes(k))) return [];
   return [p];
+}
+
+/**
+ * A page that was listed and then dropped ("4 pages - home, classes, gallery, contact" ... "skip the
+ * gallery") leaves a count and a list that no longer agree. Pages become Unclear, with the pages that are
+ * left as a question the client can answer with yes.
+ */
+function askPagesLeft(points: Point[]): Point[] {
+  const excluded = points.filter((p) => p.label === 'Excluded');
+  const listed = points.filter((p) => p.label === 'Confirmed' && p.decision === 2 && pageNames(p.quote).length > 1);
+  // the newest list is the one that counts
+  const list = listed[listed.length - 1];
+  if (!list || !excluded.length) return points;
+  const names = pageNames(list.quote);
+  const out = names.filter((n) => excluded.some((e) => dropsPage(e, n)));
+  const left = names.filter((n) => !out.includes(n)).map((n) => n.toLowerCase());
+  if (!out.length || !left.length) return points;
+  const count = `${left.length} page${left.length === 1 ? '' : 's'}`;
+  const ask: Point = {
+    ...list,
+    label: 'Unclear',
+    statement: `Pages without ${out.map((n) => n.toLowerCase()).join(' and ')}: ${left.join(', ')}`,
+    reason: `${out.join(' and ')} was in the page list, but the client took it out. Check the new list and count.`,
+    question: `So ${count}: ${left.join(', ')}?`,
+  };
+  return points.flatMap((p) => (p === list ? [ask] : p.label === 'Confirmed' && p.decision === 2 ? [] : [p]));
 }
 
 const tag = (m: Message): Point[] => m.points.map((p) => ({ ...p, id: `m${m.index}-${p.id}`, msg: m.index }));
@@ -187,7 +275,7 @@ const tag = (m: Message): Point[] => m.points.map((p) => ({ ...p, id: `m${m.inde
 /** Combine the request and its replies into one review. `choices` are the user's picks for conflicts. */
 export function combine(messages: Message[], choices: Record<string, Choice> = {}): ProjectView {
   if (!messages.length) throw new Error('A project needs the original request');
-  let active: Point[] = tag(messages[0]);
+  let active: Point[] = askPagesLeft(tag(messages[0]));
   let open: Conflict[] = [];
   const changes: ReplyChange[] = [];
 
@@ -197,6 +285,8 @@ export function combine(messages: Message[], choices: Record<string, Choice> = {
     const earlier = active;
     const removed = new Set<Point>();
     const added: Point[] = [];
+    /** Earlier points left over after something in them was dropped: a second drop can take out more. */
+    const cut = new Set<Point>();
     for (const p of tag(m)) {
       if (p.label === 'Unclear') {
         added.push(p);
@@ -204,11 +294,12 @@ export function combine(messages: Message[], choices: Record<string, Choice> = {
         continue;
       }
       // an open conflict about the same thing: the newest value is compared with the latest one
-      const openRival = open.find((c) => contradicts(c.new, p) || contradicts(c.old, p));
+      // (a dropped feature is only about that feature, not about the others its old quote also named)
+      const openRival = open.find((c) => contradicts(c.new, p) || (c.applied ? p.label === 'Excluded' && p.decision === 3 && sameFeature(p, c.new) : contradicts(c.old, p)));
       // it repeats the newer value of an open conflict: the conflict stays for the user to decide
       if (openRival && !contradicts(openRival.new, p)) continue;
       // the client drops something confirmed before: Changed, and out straight away unless the user keeps it
-      const out = p.label === 'Excluded' && !openRival ? earlier.filter((e) => !removed.has(e) && takesOut(p, e)) : [];
+      const out = p.label === 'Excluded' && !openRival ? [...earlier, ...cut].filter((e) => !removed.has(e) && takesOut(p, e)) : [];
       if (out.length) {
         const id = `c-${p.id}`;
         const choice = choices[id];
@@ -219,7 +310,10 @@ export function combine(messages: Message[], choices: Record<string, Choice> = {
         if (!choice) open.push(c);
         for (const e of out) {
           removed.add(e);
-          added.push(...withoutExcluded(e, p));
+          if (cut.has(e)) added.splice(added.indexOf(e), 1);
+          const rest = withoutExcluded(e, p);
+          for (const r of rest) cut.add(r);
+          added.push(...rest);
         }
       }
       const rival = openRival ? openRival.new : out.length ? undefined : earlier.find((e) => !removed.has(e) && contradicts(e, p));
@@ -239,15 +333,19 @@ export function combine(messages: Message[], choices: Record<string, Choice> = {
         }
         continue;
       }
-      added.push(p);
-      (p.label === 'Confirmed' ? change.confirmed : change.excluded).push(p);
+      if (!repeats(p, earlier.filter((e) => !removed.has(e)))) {
+        added.push(p);
+        (p.label === 'Confirmed' ? change.confirmed : change.excluded).push(p);
+      }
       for (const e of earlier) {
+        // "15 January" replaces "by 15th"; a full page list replaces one that is part of it
+        if (!removed.has(e) && e.label === 'Confirmed' && p.label === 'Confirmed' && (narrows(p, e) || coversPages(p, e))) removed.add(e);
         if (removed.has(e) || !settles(p, e, sent)) continue;
         removed.add(e);
         change.resolved.push({ point: e, by: p });
       }
     }
-    active = [...earlier.filter((e) => !removed.has(e)), ...added];
+    active = askPagesLeft([...earlier.filter((e) => !removed.has(e)), ...added]);
     changes.push(change);
   }
 

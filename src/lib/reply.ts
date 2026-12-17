@@ -115,6 +115,8 @@ export function interpretAnswer(text: string, a: NumberedAnswer, q: SentQuestion
   const base = { id: `n${a.n}`, decision: q.decision, quote: text.slice(start, start + quote.length), source: 'rule' as const, answer: a.n };
   const item = getItem(q.decision);
   if (YES_NO_RE.test(quote)) {
+    const settled = answerYesNo(/^(?:no|nope|nah)/i.test(quote), q, base);
+    if (settled) return settled;
     return {
       ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`,
       reason: 'A yes or no to a question with options. Check which option the client means.', question: q.text,
@@ -146,6 +148,16 @@ export function interpretAnswer(text: string, a: NumberedAnswer, q: SentQuestion
     else return { ...base, label: 'Unclear', statement: `${item.short}: "${quote}"`, reason: 'Just a number. Check what it refers to.', question: q.text };
   }
   return { ...base, label: 'Confirmed', statement };
+}
+
+/** "yes" or "no" to a question that names one thing ("So 3 pages: home, classes, contact?") is a clear answer. */
+function answerYesNo(no: boolean, q: SentQuestion, base: Pick<Point, 'id' | 'decision' | 'quote' | 'source' | 'answer'>): Point | null {
+  const pages = /^So (\d+ pages?: .+)\?$/.exec(q.text);
+  if (pages && !no) return { ...base, label: 'Confirmed', statement: pages[1] };
+  // one feature only: "no" to "the blog and the chat" may be about either
+  const feature = /^Do you want (?:the )?((?:(?! and ).)+) in the first version\?$/.exec(q.text);
+  if (feature) return no ? { ...base, label: 'Excluded', statement: `No ${feature[1]}` } : { ...base, label: 'Confirmed', statement: cap(feature[1]) };
+  return null;
 }
 
 /** "Me only": who approves, when that was asked. */

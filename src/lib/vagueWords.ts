@@ -51,7 +51,7 @@ export const VAGUE_GROUPS: VagueGroup[] = [
   {
     key: 'size',
     name: 'Size',
-    phrases: ['small', 'basic', 'big', 'few pages', 'some pages', 'a lot of', 'many', 'about', 'around', 'approximately'],
+    phrases: ['small', 'basic', 'big', 'few pages', 'some pages', 'a lot of', 'many', 'about', 'around', 'approximately', 'approx', 'roughly'],
     reason: 'No exact count. Ask for the number.',
     statement: 'Size has no exact count',
     decision: 'other',
@@ -96,7 +96,7 @@ const NOT_SCOPE_BEFORE =
 const NOT_SCOPE_AFTER = /^\s+(?:(?:else\s+)?(?:is|looks|seems|sounds)\s+(?:fine|ok|okay|good|great|clear|perfect)|myself)(?![\p{L}])/iu;
 
 /** Words that only count as vague when a number follows ("about 200", "around 15k"). */
-const APPROX_WORDS = new Set(['about', 'around', 'approximately']);
+const APPROX_WORDS = new Set(['about', 'around', 'approximately', 'approx', 'roughly']);
 
 export interface VagueMatch {
   group: VagueGroup;
@@ -126,6 +126,8 @@ export function findVagueMatches(text: string): VagueMatch[] {
         if (PROJECT_SIZE_WORDS.has(phrase) && !PROJECT_AFTER.test(text.slice(end))) continue;
         // "nice design", "looks nice": about the look; "WhatsApp button would be nice": a wish, not vague design
         if (phrase === 'nice' && !NICE_LOOK_AFTER.test(text.slice(end)) && !NICE_LOOK_BEFORE.test(text.slice(0, start))) continue;
+        // "too many photos" is a complaint, "how many" a question: not a size
+        if (phrase === 'many' && /(?<![\p{L}])(?:too|so|how|as)\s+$/iu.test(text.slice(0, start))) continue;
         if (EVERYTHING.has(phrase) && (NOT_SCOPE_BEFORE.test(text.slice(0, start)) || NOT_SCOPE_AFTER.test(text.slice(end)))) continue;
         if (COMPARE_PHRASES.has(phrase)) {
           const obj = COMPARE_OBJECT.exec(text.slice(end));
