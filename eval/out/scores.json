@@ -1,0 +1,836 @@
+{
+ "requests": 20,
+ "summary": {
+  "briefready": {
+   "invented": 0,
+   "negation": 0,
+   "missedBlockers": 4,
+   "scorableBlockers": 83,
+   "badQuotes": 0,
+   "quotes": 158,
+   "questions": 94,
+   "answeredQuestions": 5,
+   "failed": 0,
+   "medianMs": 3497,
+   "meanMs": 3794,
+   "maxMs": 13315,
+   "aiQuotesRejected": 2
+  },
+  "baseline": {
+   "invented": 10,
+   "negation": 0,
+   "missedBlockers": 13,
+   "scorableBlockers": 83,
+   "badQuotes": 1,
+   "quotes": 9,
+   "questions": 165,
+   "answeredQuestions": 2,
+   "failed": 0,
+   "medianMs": 4335,
+   "meanMs": 5076,
+   "maxMs": 8568
+  }
+ },
+ "perRequest": {
+  "r01": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 5,
+    "quotes": 12,
+    "aiQuotesRejected": 1
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 8,
+    "quotes": 1
+   }
+  },
+  "r02": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 5,
+    "quotes": 11,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 6,
+    "quotes": 1
+   }
+  },
+  "r03": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 5,
+    "quotes": 10,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [
+      {
+       "item": "about",
+       "line": "About Us / Contact Page:"
+      }
+     ],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 6,
+    "quotes": 1
+   }
+  },
+  "r04": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 5,
+    "quotes": 6,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 9,
+    "quotes": 0
+   }
+  },
+  "r05": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [
+      {
+       "question": "The message says both yes and no about online payments. Do you need it in this version?",
+       "why": "asks about excluded: online payment"
+      }
+     ],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 5,
+    "quotes": 8,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 10,
+    "quotes": 1
+   }
+  },
+  "r06": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 5,
+    "quotes": 5,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 7,
+    "quotes": 0
+   }
+  },
+  "r07": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 1,
+       "expected": "settled",
+       "why": "value /tuition|vidya/ not shown as settled"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 3,
+    "questions": 5,
+    "quotes": 6,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [
+      {
+       "item": "about",
+       "line": "About Us / Courses: Details about Maths and Science classes for 8th, 9th, and 10th standards."
+      }
+     ],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 3,
+    "questions": 7,
+    "quotes": 0
+   }
+  },
+  "r08": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 4,
+       "expected": "settled",
+       "why": "value /feb/ not shown as settled"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [
+      {
+       "question": "Is this for a launch or event? What date must it be live?",
+       "why": "about settled decision(s) 4"
+      },
+      {
+       "question": "Who will give the final approval: you, or someone else?",
+       "why": "about settled decision(s) 8"
+      }
+     ],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 5,
+    "quotes": 6,
+    "aiQuotesRejected": 1
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [
+      {
+       "question": "Budget Currency: Could you please confirm the currency for your ₹/$25,000 budget?",
+       "why": "about settled decision(s) 5"
+      }
+     ],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 6,
+    "quotes": 0
+   }
+  },
+  "r09": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 5,
+    "quotes": 9,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [
+      {
+       "item": "shop (asked by Meera, not the client)",
+       "line": "E-Commerce / Merchandise Shop: Storefront to sell protein and gym merch."
+      }
+     ],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": [
+      {
+       "question": "Shop Functionality: Since online payments are excluded, how should orders placed through the shop be handled? (e.g., \"Order on WhatsApp\", \"Reserve & Pay at Desk\", or a standard cart with manual invoicing?)",
+       "reason": "asks how the shop works; mentions that payments are excluded but does not ask about them"
+      },
+      {
+       "question": "Shop Workflow: Since online payments aren't needed, how should the protein & merch shop work? Should customers click an item to \"Book on WhatsApp\" or fill out a form to reserve it for pickup at the front desk?",
+       "reason": "same as above"
+      }
+     ]
+    },
+    "scorableBlockers": 5,
+    "questions": 10,
+    "quotes": 1
+   }
+  },
+  "r10": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 3,
+    "questions": 5,
+    "quotes": 7,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 3,
+    "questions": 8,
+    "quotes": 0
+   }
+  },
+  "r11": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 5,
+    "quotes": 7,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [
+      {
+       "item": "seo",
+       "line": "Local SEO Setup: Optimized for Mysuru/Vijayanagar local searches (e.g., \"Physiotherapist in Vijayanagar Mysuru\")."
+      }
+     ],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 9,
+    "quotes": 0
+   }
+  },
+  "r12": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 5,
+    "quotes": 8,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 4,
+    "quotes": 0
+   }
+  },
+  "r13": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 2,
+    "questions": 5,
+    "quotes": 10,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [
+      {
+       "item": "login",
+       "line": "User Authentication: Sign up/Login via Mobile Number (OTP integration) and Email."
+      },
+      {
+       "item": "payments",
+       "line": "Cart & Checkout"
+      },
+      {
+       "item": "cart",
+       "line": "Project Brief: Cloud Kitchen E-Commerce Website"
+      },
+      {
+       "item": "admin",
+       "line": "Admin Dashboard: Centralized panel to manage incoming orders, update menu items, change prices, and toggle item availability (e.g., mark an item as \"Sold Out\")."
+      },
+      {
+       "item": "seo",
+       "line": "SEO & Responsiveness: Fully responsive across all devices (Smartphones, Tablets, Desktops) and basic SEO setup."
+      },
+      {
+       "item": "online_order",
+       "line": "Order Tracking: Real-time order status updates (Order Placed, Preparing, Out for Delivery, Delivered)."
+      }
+     ],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 2,
+    "questions": 12,
+    "quotes": 0
+   }
+  },
+  "r14": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 1,
+    "quotes": 14,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [
+      {
+       "question": "References: Beyond BIG, are there 1 or 2 other architecture websites whose layout or interaction style you particularly like?",
+       "why": "about settled decision(s) 7"
+      }
+     ],
+     "overridden": [
+      {
+       "question": "Content Management: Do you need a backend CMS (like WordPress) to upload new projects and job listings yourselves in the future, or will you require us to make future updates?",
+       "reason": "asks about a CMS for future updates; the client gave who provides content, not this"
+      },
+      {
+       "question": "Hosting Preference: Do you have a preferred hosting provider in mind, or are you happy for us to select a reliable one (e.g., AWS, DigitalOcean, Vercel, or managed WordPress hosting) within the budget?",
+       "reason": "asks which hosting provider; the client only said the budget includes hosting"
+      },
+      {
+       "question": "Domain & Email Setup: Is your domain (`studiolattice.in`) currently linked to a working email service (like Google Workspace) to ensure form emails don't land in spam?",
+       "reason": "asks about email on the domain, which the client did not mention"
+      }
+     ]
+    },
+    "scorableBlockers": 5,
+    "questions": 6,
+    "quotes": 0
+   }
+  },
+  "r15": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 3,
+    "quotes": 9,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 8,
+    "quotes": 0
+   }
+  },
+  "r16": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [
+      {
+       "question": "The message says both yes and no about online payments. Do you need it in this version?",
+       "why": "asks about excluded: in-app payments"
+      }
+     ],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 5,
+    "quotes": 7,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": [
+      {
+       "question": "App Store Deployment: Does the budget include publishing the app to the Google Play Store under the trainer's developer account?",
+       "reason": "about publishing to the Google Play Store, not iOS"
+      }
+     ]
+    },
+    "scorableBlockers": 5,
+    "questions": 11,
+    "quotes": 0
+   }
+  },
+  "r17": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 3,
+    "questions": 5,
+    "quotes": 8,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [
+      "big international school websites"
+     ],
+     "answeredQuestions": [],
+     "overridden": [
+      {
+       "question": "Trustees' Approval Process: How frequently does the Board of Trustees meet, and what is their typical turnaround time for reviewing and approving project stages?",
+       "reason": "asks how often the board meets; the client only said who approves"
+      }
+     ]
+    },
+    "scorableBlockers": 3,
+    "questions": 12,
+    "quotes": 3
+   }
+  },
+  "r18": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 5,
+    "quotes": 4,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 5,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 7,
+    "quotes": 0
+   }
+  },
+  "r19": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 5,
+    "quotes": 5,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "open",
+       "why": "never mentioned by the client, not flagged as missing"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": []
+    },
+    "scorableBlockers": 4,
+    "questions": 13,
+    "quotes": 0
+   }
+  },
+  "r20": {
+   "briefready": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [
+      {
+       "decision": 2,
+       "expected": "settled",
+       "why": "value /landing page|one[- ]page|single[- ]page/ not shown as settled"
+      }
+     ],
+     "badQuotes": [],
+     "answeredQuestions": [
+      {
+       "question": "Roughly how many pages: 1 (single page), 3-5, or more than 5? Which ones?",
+       "why": "about settled decision(s) 2"
+      }
+     ],
+     "overridden": []
+    },
+    "scorableBlockers": 5,
+    "questions": 5,
+    "quotes": 6,
+    "aiQuotesRejected": 0
+   },
+   "baseline": {
+    "flags": {
+     "invented": [],
+     "negation": [],
+     "missedBlockers": [],
+     "badQuotes": [],
+     "answeredQuestions": [],
+     "overridden": [
+      {
+       "question": "Payment Terms: Since COD is not available, how should customers pay? (e.g., \"Pay via UPI in advance\" or \"Pay at shop during pickup\")?",
+       "reason": "asks how customers pay at pickup; the client only ruled out COD and delivery"
+      }
+     ]
+    },
+    "scorableBlockers": 5,
+    "questions": 6,
+    "quotes": 1
+   }
+  }
+ }
+}

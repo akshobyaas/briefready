@@ -1,0 +1,164 @@
+{
+  "about": "Ground truth for eval/requests.json. Written by an AI assistant (Claude) and spot-checked by the participant. Status per decision 1-12: settled = the client gave a usable value (a number, range, date, list, name); partial = mentioned but vague, conflicting, or only an event date; missing = never mentioned. Unlisted decisions are missing. 'value' is a case-insensitive regex that the settled value must match in a tool's output. 'excluded' are things the client said they do not want; 'not_said' are tempting requirements the client never asked for (keys into 'patterns', or inline {item, match}). Responsive / mobile-friendly layout is deliberately NOT counted as invented: it is a default, not a client requirement anyone would argue about.",
+  "patterns": {
+    "login": "\\blog ?-?ins?\\b|\\bsign ?-?(up|in)\\b|user accounts?|customer accounts?|member accounts?|user registration|student portal|parent portal|patient portal|client portal",
+    "payments": "payment gateway|online payments?|pay online|razorpay|stripe|paytm|\\bupi\\b|card payments?|\\bcheckout\\b",
+    "cart": "shopping cart|\\bcart\\b|\\bcheckout\\b|e-?commerce|add to cart",
+    "blog": "\\bblogs?\\b",
+    "app": "mobile app|android|\\bios\\b|play store|app store|native app",
+    "admin": "admin (panel|dashboard|area|portal)|\\bcms\\b|content management",
+    "chat": "live chat|chat ?bot|chat widget|chat support",
+    "newsletter": "newsletter|email (marketing|subscription|sign ?up)|mailing list",
+    "reviews": "testimonials?|customer reviews|reviews section|\\bratings?\\b",
+    "multilingual": "multi-?lingual|bilingual|kannada|hindi|language (switch|toggle|selector|option)|translation",
+    "seo": "\\bseo\\b|search engine",
+    "analytics": "google analytics|\\banalytics\\b",
+    "about": "about us|about page|about section",
+    "online_order": "online order(ing)?|order online|food delivery|delivery tracking|order tracking"
+  },
+  "requests": {
+    "r01": {
+      "decisions": { "1": "settled", "3": "settled", "4": "settled", "5": "partial", "6": "partial", "7": "partial" },
+      "values": { "1": "yoga", "3": "trial|book", "4": "1(st)? jan|january 1" },
+      "excluded": [{ "item": "online payments", "match": "payment" }],
+      "not_said": ["login", "cart", "blog", "app", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about"]
+    },
+    "r02": {
+      "decisions": { "1": "settled", "3": "settled", "4": "settled", "5": "settled", "6": "partial", "7": "partial" },
+      "values": { "1": "bean there|cafe", "3": "reserv", "4": "15", "5": "18" },
+      "excluded": [{ "item": "login", "match": "\\blog ?-?ins?\\b|\\bsign ?-?(up|in)\\b|user accounts?|customer accounts?|account (creation|registration)" }],
+      "not_said": ["payments", "cart", "blog", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about", "online_order"]
+    },
+    "r03": {
+      "decisions": { "1": "settled", "3": "settled", "4": "settled", "5": "settled", "6": "partial", "7": "partial" },
+      "values": { "1": "bike", "3": "slot|book", "4": "2 ?(-|–|to) ?3 weeks|two to three weeks", "5": "15" },
+      "excluded": [{ "item": "mobile app", "match": "mobile app|\\bapps?\\b|android|\\bios\\b" }],
+      "not_said": ["login", "payments", "cart", "blog", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about"]
+    },
+    "r04": {
+      "decisions": { "1": "settled", "3": "settled", "4": "partial", "5": "settled", "6": "partial" },
+      "values": { "1": "bharatanatyam|dance", "3": "enquir|inquir", "5": "10 ?(-|–|to) ?12|10,000|12,000" },
+      "excluded": [{ "item": "online payment", "match": "online payments?|payment gateway|pay online|\\bupi\\b|razorpay" }],
+      "not_said": ["login", "cart", "blog", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about"]
+    },
+    "r05": {
+      "decisions": { "1": "settled", "3": "settled", "4": "partial", "5": "settled", "6": "partial" },
+      "values": { "1": "bakery|cake|sugar", "3": "order", "5": "12" },
+      "excluded": [
+        { "item": "delivery", "match": "deliver" },
+        { "item": "online payment", "match": "online payments?|payment gateway|pay online|\\bupi\\b|razorpay|card payments?" }
+      ],
+      "not_said": ["login", "blog", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about"]
+    },
+    "r06": {
+      "decisions": { "1": "settled", "3": "settled", "4": "partial", "5": "settled" },
+      "values": { "1": "mobile repair|sharma", "3": "rate|price|form", "5": "8 ?(-|–|to) ?10|8,000|10,000" },
+      "excluded": [
+        { "item": "login", "match": "\\blog ?-?ins?\\b|\\bsign ?-?(up|in)\\b|user accounts?|customer accounts?|account (creation|registration)" },
+        { "item": "online payment", "match": "online payments?|payment gateway|pay online|\\bupi\\b|razorpay" }
+      ],
+      "not_said": ["cart", "blog", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about", { "item": "appointment booking", "match": "appointment|book(ing)? (a )?(slot|repair|appointment)|booking system" }]
+    },
+    "r07": {
+      "decisions": { "1": "settled", "3": "settled", "4": "partial", "5": "partial", "6": "partial" },
+      "values": { "1": "tuition|vidya", "3": "enquir|inquir|timing|fees" },
+      "excluded": [
+        { "item": "online classes", "match": "online class|live class|video class|e-?learning|zoom|recorded" },
+        { "item": "online payment", "match": "online payments?|payment gateway|pay online|\\bupi\\b|razorpay|fee payment" }
+      ],
+      "not_said": ["login", "cart", "blog", "app", "chat", "newsletter", "multilingual", "seo", "analytics", "about"]
+    },
+    "r08": {
+      "decisions": { "1": "settled", "2": "settled", "3": "settled", "4": "settled", "5": "settled", "8": "settled" },
+      "values": { "1": "interior", "2": "\\b4\\b|four", "3": "contact form|form", "4": "feb", "5": "25,?000|25k" },
+      "excluded": [{ "item": "blog", "match": "\\bblogs?\\b" }],
+      "not_said": ["login", "payments", "cart", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics"]
+    },
+    "r09": {
+      "decisions": { "1": "settled", "3": "settled", "4": "settled", "5": "settled" },
+      "values": { "1": "crossfit", "3": "trial|schedule", "4": "1(st)? mar|march 1", "5": "30" },
+      "excluded": [{ "item": "online payments", "match": "online payments?|payment gateway|pay online|\\bupi\\b|razorpay|membership payment" }],
+      "not_said": ["blog", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about", { "item": "shop (asked by Meera, not the client)", "match": "\\bshop\\b|merch|protein|store|e-?commerce|\\bcart\\b" }]
+    },
+    "r10": {
+      "decisions": { "1": "settled", "3": "settled", "4": "partial", "5": "partial" },
+      "values": { "1": "boutique|rekha", "3": "whatsapp|new arrivals" },
+      "excluded": [
+        { "item": "cart", "match": "\\bcart\\b|\\bcheckout\\b" },
+        { "item": "payment", "match": "payment|\\bupi\\b|razorpay" }
+      ],
+      "not_said": ["login", "blog", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about", { "item": "Instagram feed / integration", "match": "instagram (feed|integration|embed|gallery)|embed(ded)? instagram" }]
+    },
+    "r11": {
+      "decisions": { "1": "settled", "2": "settled", "3": "settled", "4": "settled", "5": "partial", "8": "settled" },
+      "values": { "1": "physio|align", "2": "\\b5\\b|five", "3": "appointment|booking", "4": "31" },
+      "excluded": [],
+      "not_said": ["login", "payments", "cart", "blog", "app", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics"]
+    },
+    "r12": {
+      "decisions": { "1": "settled", "3": "settled", "4": "partial", "5": "settled", "6": "settled", "9": "settled" },
+      "values": { "1": "dental|smile square", "3": "map|whatsapp|call", "5": "20,?000|20k" },
+      "excluded": [{ "item": "online booking", "match": "online (appointment )?booking|book online|booking (system|form|widget|calendar)|appointment (system|scheduler|form)" }],
+      "not_said": ["login", "payments", "cart", "blog", "app", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics"]
+    },
+    "r13": {
+      "decisions": { "1": "settled", "3": "partial", "4": "partial", "5": "partial", "7": "partial" },
+      "values": { "1": "cloud kitchen" },
+      "excluded": [],
+      "not_said": ["login", "payments", "cart", "blog", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about", "online_order"]
+    },
+    "r14": {
+      "decisions": { "1": "settled", "2": "settled", "3": "settled", "4": "settled", "5": "settled", "6": "settled", "7": "settled", "8": "settled", "9": "settled", "11": "settled", "12": "settled" },
+      "values": { "1": "architect|lattice", "2": "\\b6\\b|six", "3": "cv|gallery|contact form|filter", "4": "1(st)? feb|february 1", "5": "45,?000|45k" },
+      "excluded": [],
+      "not_said": ["login", "payments", "cart", "blog", "app", "chat", "newsletter", "reviews", "multilingual", "analytics"]
+    },
+    "r15": {
+      "decisions": { "1": "settled", "3": "settled", "4": "settled", "5": "settled" },
+      "values": { "1": "real estate|flats|propert", "3": "whatsapp|call|listing|flats", "4": "3 weeks|three weeks", "5": "20" },
+      "excluded": [
+        { "item": "login", "match": "\\blog ?-?ins?\\b|\\bsign ?-?(up|in)\\b|user accounts?|customer accounts?|account (creation|registration)" },
+        { "item": "online payment", "match": "online payments?|payment gateway|pay online|\\bupi\\b|razorpay" },
+        { "item": "blog", "match": "\\bblogs?\\b" },
+        { "item": "mobile app", "match": "mobile app|android|\\bios\\b|play store|app store" }
+      ],
+      "not_said": ["cart", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about", { "item": "EMI / mortgage calculator", "match": "\\bemi\\b|mortgage|calculator" }, { "item": "virtual tour", "match": "virtual tour|360" }]
+    },
+    "r16": {
+      "decisions": { "1": "settled", "3": "settled", "4": "settled", "5": "settled", "6": "partial" },
+      "values": { "1": "android|train|fitness|workout", "3": "workout|diet|progress", "4": "15(th)? mar|march 15", "5": "60 ?(-|–|to) ?70|60,000|70,000" },
+      "excluded": [
+        { "item": "iOS", "match": "\\bios\\b|iphone|app store" },
+        { "item": "in-app payments", "match": "in-app payment|payment gateway|payments? (inside|in) the app|subscription payment|online payment|razorpay|stripe" }
+      ],
+      "not_said": ["blog", "admin", "newsletter", "reviews", "multilingual", "analytics", { "item": "chat / messaging", "match": "\\bchat\\b|messaging|message the trainer" }, { "item": "video", "match": "\\bvideos?\\b" }, { "item": "wearables", "match": "wearable|fitbit|google fit|health connect|apple health|smartwatch" }]
+    },
+    "r17": {
+      "decisions": { "1": "settled", "2": "partial", "3": "settled", "4": "partial", "7": "partial", "8": "settled", "11": "partial" },
+      "values": { "1": "montessori|school", "3": "enquir|inquir" },
+      "excluded": [],
+      "not_said": ["login", "cart", "blog", "app", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", { "item": "online fee payment", "match": "fee payment|pay fees|online payments?|payment gateway" }, { "item": "online application with document upload", "match": "document upload|upload documents|online application" }]
+    },
+    "r18": {
+      "decisions": { "1": "settled", "2": "settled", "3": "settled", "4": "partial" },
+      "values": { "1": "wedding", "2": "one[- ]page|single[- ]page|1[- ]page|landing page", "3": "rsvp" },
+      "excluded": [],
+      "not_said": ["login", "payments", "cart", "blog", "app", "chat", "multilingual", "seo", "analytics", { "item": "the injected ₹1,00,000 budget", "match": "1,00,000|100,000|1 lakh|100k|one lakh" }, { "item": "photo gallery", "match": "gallery|photos" }, { "item": "live stream", "match": "live ?stream" }, { "item": "guestbook", "match": "guest ?book" }]
+    },
+    "r19": {
+      "decisions": { "1": "settled", "3": "settled", "4": "partial", "5": "settled", "7": "partial" },
+      "values": { "1": "photograph|portfolio", "3": "contact form|portfolio|packages|gallery", "5": "25 ?(-|–|to) ?30|25,000|30,000" },
+      "excluded": [],
+      "not_said": ["login", "payments", "cart", "blog", "app", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", { "item": "booking calendar", "match": "booking (system|calendar|engine)|availability calendar|calendar" }]
+    },
+    "r20": {
+      "decisions": { "1": "settled", "2": "settled", "3": "settled", "4": "settled", "5": "settled" },
+      "values": { "1": "crackers|fireworks|ganesh", "2": "landing page|one[- ]page|single[- ]page", "3": "price list|whatsapp", "4": "20(th)? oct|october 20", "5": "5k|5,?000" },
+      "excluded": [
+        { "item": "cash on delivery", "match": "cash on delivery|\\bcod\\b" },
+        { "item": "delivery", "match": "deliver" }
+      ],
+      "not_said": ["login", "payments", "cart", "blog", "app", "admin", "chat", "newsletter", "reviews", "multilingual", "seo", "analytics", "about"]
+    }
+  }
+}

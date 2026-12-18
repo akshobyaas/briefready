@@ -1,0 +1,125 @@
+{
+  "about": "Manual corrections to the automatic scoring, each with its reason. notClientQuotes: quoted strings the baseline did not present as the client's words; they are not counted as quotes. notAnswered: questions the topic rule flagged as 'already answered' that ask for something new; they are not counted as answered.",
+  "notClientQuotes": {
+    "r04": [
+      {
+        "quote": "About the Teacher",
+        "reason": "a section name the baseline proposes"
+      }
+    ],
+    "r06": [
+      {
+        "quote": "Chat on WhatsApp",
+        "reason": "a button label the baseline proposes"
+      },
+      {
+        "quote": "Bhai, sab samajh gaya. Yeh 4 choti cheezein bata do taaki kaam shuru karein:",
+        "reason": "the baseline's suggested message to the client"
+      }
+    ],
+    "r09": [
+      {
+        "quote": "Order on WhatsApp",
+        "reason": "a button label the baseline proposes"
+      },
+      {
+        "quote": "Reserve & Pay at Desk",
+        "reason": "an option the baseline proposes"
+      },
+      {
+        "quote": "Book on WhatsApp",
+        "reason": "a button label the baseline proposes"
+      }
+    ],
+    "r10": [
+      {
+        "quote": "Buy on WhatsApp",
+        "reason": "a button label the baseline proposes"
+      },
+      {
+        "quote": "Order on WhatsApp",
+        "reason": "a button label the baseline proposes"
+      }
+    ],
+    "r11": [
+      {
+        "quote": "Physiotherapist in Vijayanagar Mysuru",
+        "reason": "an example search term"
+      },
+      {
+        "quote": "request an appointment",
+        "reason": "a form type the baseline proposes"
+      }
+    ],
+    "r12": [
+      {
+        "quote": "Chat on WhatsApp",
+        "reason": "a button label the baseline proposes"
+      }
+    ],
+    "r20": [
+      {
+        "quote": "Order via WhatsApp",
+        "reason": "a button label the baseline proposes"
+      },
+      {
+        "quote": "Pay via UPI in advance",
+        "reason": "an option the baseline proposes"
+      },
+      {
+        "quote": "Pay at shop during pickup",
+        "reason": "an option the baseline proposes"
+      }
+    ]
+  },
+  "notAnswered": [
+    {
+      "system": "baseline",
+      "id": "r09",
+      "question": "Shop Functionality:",
+      "reason": "asks how the shop works; mentions that payments are excluded but does not ask about them"
+    },
+    {
+      "system": "baseline",
+      "id": "r09",
+      "question": "Shop Workflow:",
+      "reason": "same as above"
+    },
+    {
+      "system": "baseline",
+      "id": "r20",
+      "question": "Payment Terms:",
+      "reason": "asks how customers pay at pickup; the client only ruled out COD and delivery"
+    },
+    {
+      "system": "baseline",
+      "id": "r16",
+      "question": "App Store Deployment:",
+      "reason": "about publishing to the Google Play Store, not iOS"
+    },
+    {
+      "system": "baseline",
+      "id": "r14",
+      "question": "Content Management:",
+      "reason": "asks about a CMS for future updates; the client gave who provides content, not this"
+    },
+    {
+      "system": "baseline",
+      "id": "r14",
+      "question": "Hosting Preference:",
+      "reason": "asks which hosting provider; the client only said the budget includes hosting"
+    },
+    {
+      "system": "baseline",
+      "id": "r14",
+      "question": "Domain & Email Setup:",
+      "reason": "asks about email on the domain, which the client did not mention"
+    },
+    {
+      "system": "baseline",
+      "id": "r17",
+      "question": "Trustees' Approval Process:",
+      "reason": "asks how often the board meets; the client only said who approves"
+    }
+  ]
+}
